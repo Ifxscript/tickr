@@ -78,7 +78,7 @@ List<FeaturedComboPreset> buildFeaturedCombos(List<MemecoinMarket> markets) {
   final used2 = <String>{};
   void tryAdd(List<MemecoinMarket> pool, PredictionDirection dir) {
     for (final m in pool) {
-      if (used2.add(m.id)) {
+      if (!m.isSideLocked(dir) && used2.add(m.id)) {
         legs2.add(legOf(m, dir));
         return;
       }
@@ -99,12 +99,12 @@ List<FeaturedComboPreset> buildFeaturedCombos(List<MemecoinMarket> markets) {
     );
   }
 
-  // 3. Long-Tail Moonshot (Target + Survival / Underdog)
+  // 3. Top 10 Moonshot (Target + Top 10 Race Underdog)
   final legs3 = <ComboSlipLeg>[];
   final used3 = <String>{};
   void tryAdd3(List<MemecoinMarket> pool, PredictionDirection dir) {
     for (final m in pool) {
-      if (used3.add(m.id)) {
+      if (!m.isSideLocked(dir) && used3.add(m.id)) {
         legs3.add(legOf(m, dir));
         return;
       }
@@ -117,7 +117,7 @@ List<FeaturedComboPreset> buildFeaturedCombos(List<MemecoinMarket> markets) {
   if (legs3.length >= 2) {
     presets.add(
       FeaturedComboPreset(
-        title: 'Long-Tail Moonshot',
+        title: 'Top 10 Moonshot',
         subtitle: 'High-Multiplier Breakout & Top 10 Race Combo',
         tag: 'MOONSHOT',
         legs: legs3,

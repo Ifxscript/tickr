@@ -11,11 +11,32 @@ import com.tickr.model.TickrModels.*;
 public final class OddsEngine {
     private static final double PAYOUT_EFFICIENCY = 0.955; // ~4.5% house overround (like Bet9ja/Stake)
     private static final double MIN_ODDS = 1.05;
-    private static final double MAX_ODDS = 15.0;
+    private static final double MAX_ODDS = 10.0;
+    public static final double LOCKED_SIDE_MAX_ODDS = 1.08;
 
     private OddsEngine() {}
 
     public record OddsPair(double sideAOdds, double sideBOdds, double impliedProbA) {}
+
+    /**
+     * Returns true when a side is an obvious heavy favorite (e.g. #1-#3 staying Top 10
+     * or any side priced <= 1.08x) and must be locked to protect the House Vault.
+     */
+    public static boolean isSideLocked(MarketState m, Direction dir) {
+        if (m.kind == MarketKind.SURVIVAL) {
+            // #1-#3 staying in Top 10 is an obvious lock on 24h/7d -> block YES, allow upset NO.
+            if (dir == Direction.UP && m.trendingRank >= 1 && m.trendingRank <= 3 && m.durationSeconds <= 604_800) {
+                return true;
+            }
+            // #40-#100 NOT breaking into Top 10 in 24h is an obvious lock -> block NO, allow upset YES.
+            if (dir == Direction.DOWN && m.trendingRank >= 40 && m.durationSeconds <= 86_400) {
+                return true;
+            }
+        }
+        OddsPair op = computeOdds(m);
+        double odds = dir == Direction.UP ? op.sideAOdds() : op.sideBOdds();
+        return odds <= LOCKED_SIDE_MAX_ODDS;
+    }
 
     /**
      * Global Per-Round Net Liability Cap (wallet-agnostic Sybil & whale-manipulation defense).
@@ -125,23 +146,24 @@ public final class OddsEngine {
         if (rank <= 10) {
             // Defender: "Stays Top 10?"
             double baseStay = switch (rank) {
-                case 1, 2 -> 0.84;
-                case 3, 4 -> 0.78;
-                case 5, 6 -> 0.70;
-                case 7, 8 -> 0.62;
-                default -> 0.53;
+                case 1, 2 -> 0.92; // Locked favorite on 24h/7d (only upset NO open)
+                case 3 -> 0.89;    // Locked favorite on 24h/7d
+                case 4, 5 -> 0.78;
+                case 6, 7 -> 0.68;
+                case 8 -> 0.60;
+                default -> 0.52;
             };
             // Longer window slightly lowers stay probability.
-            return clamp(baseStay - (tfBoost - 1.0) * 0.25, 0.38, 0.88);
+            return clamp(baseStay - (tfBoost - 1.0) * 0.22, 0.42, 0.94);
         } else {
-            // Challenger (#11-#100): "Breaks into Top 10?" -> juicy underdog odds (3x to 15x)!
+            // Challenger (#11-#100): "Breaks into Top 10?" -> realistic capped underdog odds (2.8x to 8.5x)
             double baseBreak;
-            if (rank <= 15) baseBreak = 0.30;
-            else if (rank <= 25) baseBreak = 0.21;
-            else if (rank <= 40) baseBreak = 0.14;
-            else if (rank <= 65) baseBreak = 0.095;
-            else baseBreak = 0.068;
-            return clamp(baseBreak * tfBoost, 0.065, 0.45);
+            if (rank <= 15) baseBreak = 0.32;
+            else if (rank <= 25) baseBreak = 0.24;
+            else if (rank <= 40) baseBreak = 0.17;
+            else if (rank <= 65) baseBreak = 0.13;
+            else baseBreak = 0.105;
+            return clamp(baseBreak * tfBoost, 0.10, 0.45);
         }
     }
 

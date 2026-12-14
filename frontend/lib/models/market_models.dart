@@ -5,7 +5,7 @@ enum MarketKind {
   battle('Battles'),
   buySell('Flow'),
   target('Targets'),
-  survival('Long Tail'),
+  survival('Top 10'),
   volume('Volume');
 
   const MarketKind(this.categoryLabel);
@@ -160,10 +160,32 @@ class MemecoinMarket {
 
   double get downShare => 1.0 - upShare;
 
+  static const double lockedSideMaxOdds = 1.08;
+
   double multiplierFor(PredictionDirection direction) {
     return direction == PredictionDirection.up
         ? (sideAOdds > 1.0 ? sideAOdds : 1.91)
         : (sideBOdds > 1.0 ? sideBOdds : 1.91);
+  }
+
+  /// Mirrors backend OddsEngine.isSideLocked: blocks obvious heavy-favorite sides
+  /// (e.g. #1-#3 staying Top 10 on 24h/7d, #40-#100 staying outside Top 10 on 24h,
+  /// or any side priced <= 1.08x).
+  bool isSideLocked(PredictionDirection direction) {
+    if (kind == MarketKind.survival) {
+      if (direction == PredictionDirection.up &&
+          trendingRank >= 1 &&
+          trendingRank <= 3 &&
+          timeframe.durationSeconds <= 604800) {
+        return true;
+      }
+      if (direction == PredictionDirection.down &&
+          trendingRank >= 40 &&
+          timeframe.durationSeconds <= 86400) {
+        return true;
+      }
+    }
+    return multiplierFor(direction) <= lockedSideMaxOdds;
   }
 
   double estimatedPayout(PredictionDirection direction, double stakeSol) {

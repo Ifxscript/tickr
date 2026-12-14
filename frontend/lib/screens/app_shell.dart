@@ -39,7 +39,7 @@ class _AppShellState extends State<AppShell> {
     'Battles',
     'Flow',
     'Targets',
-    'Long Tail',
+    'Top 10',
     'Volume',
     'Verified',
   ];

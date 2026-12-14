@@ -119,9 +119,36 @@ class _ArenaScreenState extends State<ArenaScreen> {
     }
   }
 
+  PredictionDirection _effectiveDirection(MemecoinMarket market) {
+    final upLocked = market.isSideLocked(PredictionDirection.up);
+    final downLocked = market.isSideLocked(PredictionDirection.down);
+    if (_selectedDirection == PredictionDirection.up && upLocked && !downLocked) {
+      return PredictionDirection.down;
+    }
+    if (_selectedDirection == PredictionDirection.down && downLocked && !upLocked) {
+      return PredictionDirection.up;
+    }
+    return _selectedDirection;
+  }
+
   Future<void> _reviewAndConfirmBet(MemecoinMarket market, double stakeSol) async {
+    final dir = _effectiveDirection(market);
+    if (market.isSideLocked(dir)) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('This side is locked (heavy favorite).'),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+      return;
+    }
+    if (_selectedDirection != dir) {
+      _selectedDirection = dir;
+    }
     if (!widget.store.isSignedIn) {
-      final sideLabel = _selectedDirection == PredictionDirection.up
+      final sideLabel = dir == PredictionDirection.up
           ? market.sideALabel
           : market.sideBLabel;
       final signedIn = await showSignInModal(
@@ -134,10 +161,10 @@ class _ArenaScreenState extends State<ArenaScreen> {
 
     if (!mounted) return;
     final c = context.tp;
-    final isUp = _selectedDirection == PredictionDirection.up;
+    final isUp = dir == PredictionDirection.up;
     final sideLabel = isUp ? market.sideALabel : market.sideBLabel;
-    final mult = market.multiplierFor(_selectedDirection);
-    final estWin = market.estimatedPayout(_selectedDirection, stakeSol);
+    final mult = market.multiplierFor(dir);
+    final estWin = market.estimatedPayout(dir, stakeSol);
     final walletMethod = widget.store.isBrowserWalletConnected
         ? '${widget.store.walletProviderName ?? 'Solana'} Wallet'
         : 'Privy Embedded Wallet';
@@ -1547,7 +1574,11 @@ class _ArenaScreenState extends State<ArenaScreen> {
       );
     }
 
-    final upSelected = _selectedDirection == PredictionDirection.up;
+    final upLocked = market.isSideLocked(PredictionDirection.up);
+    final downLocked = market.isSideLocked(PredictionDirection.down);
+    final bothLocked = upLocked && downLocked;
+    final activeDir = _effectiveDirection(market);
+    final upSelected = activeDir == PredictionDirection.up;
     final upMult = market.multiplierFor(PredictionDirection.up);
     final downMult = market.multiplierFor(PredictionDirection.down);
 
@@ -1575,36 +1606,57 @@ class _ArenaScreenState extends State<ArenaScreen> {
           const SizedBox(height: 12),
         ],
 
-        // Row 1: Select Side (Signal Green Up vs Crisp Monochrome Down).
+        // Row 1: Select Side (Signal Green Up vs Crisp Monochrome Down; Locked for heavy favorites).
         Row(
           children: [
             Expanded(
               child: SizedBox(
                 height: 46,
                 child: FilledButton(
-                  onPressed: () =>
-                      setState(() => _selectedDirection = PredictionDirection.up),
+                  onPressed: upLocked
+                      ? null
+                      : () => setState(() => _selectedDirection = PredictionDirection.up),
                   style: FilledButton.styleFrom(
-                    backgroundColor: upSelected ? c.signalGreen : c.subtle,
-                    foregroundColor: upSelected ? c.onSignalGreen : c.textSecondary,
+                    backgroundColor: upSelected && !upLocked ? c.signalGreen : c.subtle,
+                    disabledBackgroundColor: c.subtle.withValues(alpha: 0.6),
+                    foregroundColor: upSelected && !upLocked ? c.onSignalGreen : c.textSecondary,
+                    disabledForegroundColor: c.textTertiary,
                     elevation: 0,
                     side: BorderSide(
-                      color: upSelected ? c.signalGreen : c.border,
+                      color: upSelected && !upLocked ? c.signalGreen : c.border,
                     ),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(11),
                     ),
                   ),
-                  child: Text(
-                    '${market.sideALabel} ${upMult.toStringAsFixed(2)}x',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TailPulseTheme.mono(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w700,
-                      color: upSelected ? c.onSignalGreen : c.textSecondary,
-                    ),
-                  ),
+                  child: upLocked
+                      ? Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.lock_outline_rounded, size: 14, color: c.textTertiary),
+                            const SizedBox(width: 5),
+                            Text(
+                              '${market.sideALabel} · Locked',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TailPulseTheme.mono(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w600,
+                                color: c.textTertiary,
+                              ),
+                            ),
+                          ],
+                        )
+                      : Text(
+                          '${market.sideALabel} ${upMult.toStringAsFixed(2)}x',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TailPulseTheme.mono(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                            color: upSelected ? c.onSignalGreen : c.textSecondary,
+                          ),
+                        ),
                 ),
               ),
             ),
@@ -1613,29 +1665,50 @@ class _ArenaScreenState extends State<ArenaScreen> {
               child: SizedBox(
                 height: 46,
                 child: FilledButton(
-                  onPressed: () =>
-                      setState(() => _selectedDirection = PredictionDirection.down),
+                  onPressed: downLocked
+                      ? null
+                      : () => setState(() => _selectedDirection = PredictionDirection.down),
                   style: FilledButton.styleFrom(
-                    backgroundColor: !upSelected ? c.downFill : c.subtle,
-                    foregroundColor: !upSelected ? c.onDownFill : c.textSecondary,
+                    backgroundColor: !upSelected && !downLocked ? c.downFill : c.subtle,
+                    disabledBackgroundColor: c.subtle.withValues(alpha: 0.6),
+                    foregroundColor: !upSelected && !downLocked ? c.onDownFill : c.textSecondary,
+                    disabledForegroundColor: c.textTertiary,
                     elevation: 0,
                     side: BorderSide(
-                      color: !upSelected ? c.downFill : c.border,
+                      color: !upSelected && !downLocked ? c.downFill : c.border,
                     ),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(11),
                     ),
                   ),
-                  child: Text(
-                    '${market.sideBLabel} ${downMult.toStringAsFixed(2)}x',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TailPulseTheme.mono(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w700,
-                      color: !upSelected ? c.onDownFill : c.textSecondary,
-                    ),
-                  ),
+                  child: downLocked
+                      ? Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.lock_outline_rounded, size: 14, color: c.textTertiary),
+                            const SizedBox(width: 5),
+                            Text(
+                              '${market.sideBLabel} · Locked',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TailPulseTheme.mono(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w600,
+                                color: c.textTertiary,
+                              ),
+                            ),
+                          ],
+                        )
+                      : Text(
+                          '${market.sideBLabel} ${downMult.toStringAsFixed(2)}x',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TailPulseTheme.mono(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                            color: !upSelected ? c.onDownFill : c.textSecondary,
+                          ),
+                        ),
                 ),
               ),
             ),
@@ -1647,7 +1720,7 @@ class _ArenaScreenState extends State<ArenaScreen> {
         Row(
           children: _oneTapStakes.map((stake) {
             final selected = (_selectedStake - stake).abs() < 1e-6;
-            final estWin = market.estimatedPayout(_selectedDirection, stake);
+            final estWin = market.estimatedPayout(activeDir, stake);
             return Expanded(
               child: Padding(
                 padding: EdgeInsets.only(right: stake == _oneTapStakes.last ? 0 : 8),
@@ -1702,9 +1775,12 @@ class _ArenaScreenState extends State<ArenaScreen> {
         SizedBox(
           height: 46,
           child: FilledButton(
-            onPressed: () => _reviewAndConfirmBet(market, _selectedStake),
+            onPressed: bothLocked
+                ? null
+                : () => _reviewAndConfirmBet(market, _selectedStake),
             style: FilledButton.styleFrom(
               backgroundColor: upSelected ? c.signalGreen : c.downFill,
+              disabledBackgroundColor: c.subtle,
               foregroundColor: upSelected ? c.onSignalGreen : c.onDownFill,
               elevation: 0,
               shape: RoundedRectangleBorder(
@@ -1712,13 +1788,17 @@ class _ArenaScreenState extends State<ArenaScreen> {
               ),
             ),
             child: Text(
-              'Review & Sign · ${upSelected ? market.sideALabel : market.sideBLabel} ${_selectedStake.toStringAsFixed(1)} SOL',
+              bothLocked
+                  ? 'Market Temporarily Locked'
+                  : 'Review & Sign · ${upSelected ? market.sideALabel : market.sideBLabel} ${_selectedStake.toStringAsFixed(1)} SOL',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TailPulseTheme.mono(
                 fontSize: 13.5,
                 fontWeight: FontWeight.w800,
-                color: upSelected ? c.onSignalGreen : c.onDownFill,
+                color: bothLocked
+                    ? c.textTertiary
+                    : (upSelected ? c.onSignalGreen : c.onDownFill),
               ),
             ),
           ),

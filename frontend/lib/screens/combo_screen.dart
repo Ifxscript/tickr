@@ -60,7 +60,7 @@ class _ComboScreenState extends State<ComboScreen> {
           return m.kind == MarketKind.buySell;
         case 'Targets':
           return m.kind == MarketKind.target;
-        case 'Long Tail':
+        case 'Top 10':
           return m.kind == MarketKind.survival;
         case 'Volume':
           return m.kind == MarketKind.volume;
@@ -288,6 +288,7 @@ class _ComboScreenState extends State<ComboScreen> {
             odds: m.multiplierFor(PredictionDirection.up),
             selected: upPicked,
             isPrimarySide: true,
+            locked: m.isSideLocked(PredictionDirection.up),
             onTap: () => _toggleLeg(m, PredictionDirection.up),
           ),
           const SizedBox(width: 6),
@@ -297,6 +298,7 @@ class _ComboScreenState extends State<ComboScreen> {
             odds: m.multiplierFor(PredictionDirection.down),
             selected: downPicked,
             isPrimarySide: false,
+            locked: m.isSideLocked(PredictionDirection.down),
             onTap: () => _toggleLeg(m, PredictionDirection.down),
           ),
         ],
@@ -730,17 +732,61 @@ class _OddsPickButton extends StatelessWidget {
     required this.selected,
     required this.isPrimarySide,
     required this.onTap,
+    this.locked = false,
   });
 
   final String label;
   final double odds;
   final bool selected;
   final bool isPrimarySide;
+  final bool locked;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final c = context.tp;
+    if (locked) {
+      return Container(
+        constraints: const BoxConstraints(minWidth: 74),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+        decoration: BoxDecoration(
+          color: c.subtle.withValues(alpha: 0.6),
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: c.border.withValues(alpha: 0.6)),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 10.5,
+                fontWeight: FontWeight.w600,
+                color: c.textTertiary,
+              ),
+            ),
+            const SizedBox(height: 1),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.lock_outline_rounded, size: 11, color: c.textTertiary),
+                const SizedBox(width: 3),
+                Text(
+                  'Locked',
+                  style: TailPulseTheme.mono(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: c.textTertiary,
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      );
+    }
     final bg = selected
         ? (isPrimarySide ? c.signalGreen : c.downFill)
         : c.subtle;

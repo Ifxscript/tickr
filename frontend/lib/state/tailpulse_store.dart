@@ -533,6 +533,9 @@ class TailPulseStore extends ChangeNotifier {
       _comboSlip.any((l) => l.marketId == marketId);
 
   String? toggleComboSlipLeg(MemecoinMarket market, PredictionDirection direction) {
+    if (market.isSideLocked(direction)) {
+      return 'This side is locked (heavy favorite). Pick the open upset side.';
+    }
     final existingIdx = _comboSlip.indexWhere((l) => l.marketId == market.id);
     if (existingIdx >= 0 && _comboSlip[existingIdx].direction == direction) {
       _comboSlip.removeAt(existingIdx);

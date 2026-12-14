@@ -72,7 +72,7 @@ class MarketsScreen extends StatelessWidget {
           return m.kind == MarketKind.buySell;
         case 'Targets':
           return m.kind == MarketKind.target;
-        case 'Long Tail':
+        case 'Top 10':
           return m.kind == MarketKind.survival;
         case 'Volume':
           return m.kind == MarketKind.volume;
@@ -92,7 +92,7 @@ class MarketsScreen extends StatelessWidget {
         }
         return false;
       });
-    } else if (selectedFilter == 'Long Tail') {
+    } else if (selectedFilter == 'Top 10') {
       filtered.sort((a, b) {
         final ra = a.trendingRank > 0 ? a.trendingRank : 999;
         final rb = b.trendingRank > 0 ? b.trendingRank : 999;
@@ -225,7 +225,7 @@ class MarketsScreen extends StatelessWidget {
                   ),
                 ),
               )
-            else if (selectedFilter == 'Long Tail')
+            else if (selectedFilter == 'Top 10')
               SliverPadding(
                 padding: EdgeInsets.fromLTRB(horizontalPad, 16, horizontalPad, 8),
                 sliver: SliverToBoxAdapter(
@@ -1568,6 +1568,8 @@ class _MarketTypeCardRouter extends StatelessWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final onGreenText = isDark ? Colors.black : Colors.white;
     final pickedDown = activeBet?.direction == PredictionDirection.down;
+    final upLocked = market.isSideLocked(PredictionDirection.up);
+    final downLocked = market.isSideLocked(PredictionDirection.down);
 
     return Container(
       height: 40,
@@ -1581,24 +1583,42 @@ class _MarketTypeCardRouter extends StatelessWidget {
         children: [
           Expanded(
             child: Material(
-              color: c.signalGreen,
+              color: upLocked ? c.subtle : c.signalGreen,
               borderRadius: BorderRadius.circular(999),
               clipBehavior: Clip.antiAlias,
               child: InkWell(
-                onTap: () => onQuickPick(PredictionDirection.up),
+                onTap: upLocked ? null : () => onQuickPick(PredictionDirection.up),
                 child: Center(
                   child: Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 6),
-                    child: Text(
-                      leftLabel,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TailPulseTheme.mono(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w800,
-                        color: onGreenText,
-                      ),
-                    ),
+                    child: upLocked
+                        ? Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.lock_outline_rounded, size: 12, color: c.textTertiary),
+                              const SizedBox(width: 4),
+                              Text(
+                                'Locked',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TailPulseTheme.mono(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: c.textTertiary,
+                                ),
+                              ),
+                            ],
+                          )
+                        : Text(
+                            leftLabel,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TailPulseTheme.mono(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w800,
+                              color: onGreenText,
+                            ),
+                          ),
                   ),
                 ),
               ),
@@ -1607,24 +1627,44 @@ class _MarketTypeCardRouter extends StatelessWidget {
           const SizedBox(width: 4),
           Expanded(
             child: Material(
-              color: pickedDown ? c.textPrimary : c.card,
+              color: downLocked
+                  ? c.subtle
+                  : (pickedDown ? c.textPrimary : c.card),
               borderRadius: BorderRadius.circular(999),
               clipBehavior: Clip.antiAlias,
               child: InkWell(
-                onTap: () => onQuickPick(PredictionDirection.down),
+                onTap: downLocked ? null : () => onQuickPick(PredictionDirection.down),
                 child: Center(
                   child: Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 6),
-                    child: Text(
-                      rightLabel,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TailPulseTheme.mono(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                        color: pickedDown ? c.card : c.textPrimary,
-                      ),
-                    ),
+                    child: downLocked
+                        ? Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.lock_outline_rounded, size: 12, color: c.textTertiary),
+                              const SizedBox(width: 4),
+                              Text(
+                                'Locked',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TailPulseTheme.mono(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: c.textTertiary,
+                                ),
+                              ),
+                            ],
+                          )
+                        : Text(
+                            rightLabel,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TailPulseTheme.mono(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: pickedDown ? c.card : c.textPrimary,
+                            ),
+                          ),
                   ),
                 ),
               ),
@@ -2314,6 +2354,11 @@ class _LongTailTrendingLeaderboardState
     required Color onGreenText,
   }) {
     final c = context.tp;
+    final upLocked = market.isSideLocked(PredictionDirection.up);
+    final downLocked = market.isSideLocked(PredictionDirection.down);
+    final yesMult = market.multiplierFor(PredictionDirection.up);
+    final noMult = market.multiplierFor(PredictionDirection.down);
+
     return Container(
       height: 34,
       padding: const EdgeInsets.all(2.5),
@@ -2326,22 +2371,40 @@ class _LongTailTrendingLeaderboardState
         children: [
           Expanded(
             child: Material(
-              color: c.signalGreen,
+              color: upLocked ? c.subtle : c.signalGreen,
               borderRadius: BorderRadius.circular(999),
               clipBehavior: Clip.antiAlias,
               child: InkWell(
-                onTap: () => widget.onQuickPick(market, PredictionDirection.up),
+                onTap: upLocked ? null : () => widget.onQuickPick(market, PredictionDirection.up),
                 child: Center(
-                  child: Text(
-                    'Yes $upPct%',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TailPulseTheme.mono(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w800,
-                      color: onGreenText,
-                    ),
-                  ),
+                  child: upLocked
+                      ? Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.lock_outline_rounded, size: 11, color: c.textTertiary),
+                            const SizedBox(width: 3),
+                            Text(
+                              'Locked',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TailPulseTheme.mono(
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w600,
+                                color: c.textTertiary,
+                              ),
+                            ),
+                          ],
+                        )
+                      : Text(
+                          'Yes ${yesMult.toStringAsFixed(2)}x',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TailPulseTheme.mono(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w800,
+                            color: onGreenText,
+                          ),
+                        ),
                 ),
               ),
             ),
@@ -2349,22 +2412,40 @@ class _LongTailTrendingLeaderboardState
           const SizedBox(width: 3),
           Expanded(
             child: Material(
-              color: c.card,
+              color: downLocked ? c.subtle : c.card,
               borderRadius: BorderRadius.circular(999),
               clipBehavior: Clip.antiAlias,
               child: InkWell(
-                onTap: () => widget.onQuickPick(market, PredictionDirection.down),
+                onTap: downLocked ? null : () => widget.onQuickPick(market, PredictionDirection.down),
                 child: Center(
-                  child: Text(
-                    'No $downPct%',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TailPulseTheme.mono(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      color: c.textPrimary,
-                    ),
-                  ),
+                  child: downLocked
+                      ? Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.lock_outline_rounded, size: 11, color: c.textTertiary),
+                            const SizedBox(width: 3),
+                            Text(
+                              'Locked',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TailPulseTheme.mono(
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w600,
+                                color: c.textTertiary,
+                              ),
+                            ),
+                          ],
+                        )
+                      : Text(
+                          'No ${noMult.toStringAsFixed(2)}x',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TailPulseTheme.mono(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            color: c.textPrimary,
+                          ),
+                        ),
                 ),
               ),
             ),

@@ -1081,6 +1081,12 @@ public class MarketEngineService {
         }
         if (market.secondsRemaining <= 5) throw new IllegalArgumentException("Round is locking for TWAP settlement.");
 
+        if (OddsEngine.isSideLocked(market, direction)) {
+            throw new IllegalArgumentException(
+                    "This side is locked (obvious favorite) — only the opposite upset side is open."
+            );
+        }
+
         OddsEngine.OddsPair currentOdds = OddsEngine.computeOdds(market);
         market.sideAOdds = currentOdds.sideAOdds();
         market.sideBOdds = currentOdds.sideBOdds();
@@ -1302,6 +1308,12 @@ public class MarketEngineService {
             }
             if (m.secondsRemaining <= 5) {
                 throw new IllegalArgumentException(m.symbol + " is locking for settlement — pick another market.");
+            }
+            if (OddsEngine.isSideLocked(m, lr.direction())) {
+                throw new IllegalArgumentException(
+                        m.symbol + " " + (lr.direction() == Direction.UP ? m.sideALabel : m.sideBLabel)
+                                + " is locked (obvious favorite) — pick another leg."
+                );
             }
             OddsEngine.OddsPair op = OddsEngine.computeOdds(m);
             double legOdds = lr.direction() == Direction.UP ? op.sideAOdds() : op.sideBOdds();
