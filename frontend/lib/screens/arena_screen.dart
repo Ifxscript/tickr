@@ -693,7 +693,12 @@ class _ArenaScreenState extends State<ArenaScreen> {
                     color: c.chrome,
                     border: Border(top: BorderSide(color: c.border)),
                   ),
-                  padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+                  padding: EdgeInsets.fromLTRB(
+                    14,
+                    12,
+                    14,
+                    14 + MediaQuery.paddingOf(context).bottom,
+                  ),
                   child: _buildOrderTicketBody(
                     context,
                     market,

@@ -285,6 +285,7 @@ class _AppShellState extends State<AppShell> {
           builder: (context, constraints) {
             final isDesktop = constraints.maxWidth >= 980;
             final isMobile = constraints.maxWidth < 820;
+            final hideMobileArenaChrome = isMobile && _activeMarketId != null;
 
             return Scaffold(
               body: SafeArea(
@@ -824,8 +825,8 @@ class _AppShellState extends State<AppShell> {
                       ),
                     ),
 
-                    // Mobile/Narrow Search Bar (auto-hides on mobile scroll down, reveals on scroll up).
-                    if (!isDesktop)
+                    // Mobile/Narrow Search Bar (hidden inside Arena on mobile; auto-hides on scroll down).
+                    if (!isDesktop && !hideMobileArenaChrome)
                       ClipRect(
                         child: AnimatedContainer(
                           duration: const Duration(milliseconds: 220),
@@ -844,8 +845,9 @@ class _AppShellState extends State<AppShell> {
                         ),
                       ),
 
-                    // Tier 2: Horizontal Category Strip (auto-hides on mobile scroll down, reveals on scroll up).
-                    ClipRect(
+                    // Tier 2: Horizontal Category Strip (hidden inside Arena on mobile; auto-hides on scroll down).
+                    if (!hideMobileArenaChrome)
+                      ClipRect(
                       child: AnimatedContainer(
                         duration: const Duration(milliseconds: 220),
                         curve: Curves.easeOutCubic,
@@ -994,7 +996,7 @@ class _AppShellState extends State<AppShell> {
                         ),
                       ),
                     ),
-              bottomNavigationBar: isMobile
+              bottomNavigationBar: (isMobile && !hideMobileArenaChrome)
                   ? _CompactAutoHideMobileNav(
                       visible: _showMobileNav,
                       selectedIndex: _selectedIndex > 4 ? 0 : _selectedIndex,

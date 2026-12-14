@@ -1801,7 +1801,6 @@ class _LongTailTrendingLeaderboardState
     extends State<_LongTailTrendingLeaderboard> {
   MarketTimeframe _selectedTimeframe = MarketTimeframe.oneDay;
   String _groupFilter = 'All'; // 'All', 'Defenders', 'Challengers'
-  String _rankSearch = '';
   bool _showAll = false;
 
   @override
@@ -1810,143 +1809,80 @@ class _LongTailTrendingLeaderboardState
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final onGreenText = isDark ? Colors.black : Colors.white;
 
-    // Filter to the selected separate-market timeframe (fallback to all survival if none match).
-    List<MemecoinMarket> tfMarkets = widget.markets
+    // Filter to the selected timeframe (never mix multiple timeframes together).
+    List<MemecoinMarket> rawTf = widget.markets
         .where((m) => m.timeframe == _selectedTimeframe)
         .toList();
-    if (tfMarkets.isEmpty) {
-      tfMarkets = List<MemecoinMarket>.from(widget.markets);
+    if (rawTf.isEmpty && widget.markets.isNotEmpty) {
+      final fallbackTf = widget.markets.first.timeframe;
+      rawTf = widget.markets.where((m) => m.timeframe == fallbackTf).toList();
     }
 
-    // Apply Defenders (#1-10) / Challengers (#11-100) + inline rank/ticker search.
-    final q = _rankSearch.trim().toLowerCase().replaceAll('#', '');
+    // Sort by CoinGecko rank and strictly deduplicate by token symbol so no coin ever repeats.
+    rawTf.sort((a, b) {
+      final ra = a.trendingRank > 0 ? a.trendingRank : 999;
+      final rb = b.trendingRank > 0 ? b.trendingRank : 999;
+      return ra.compareTo(rb);
+    });
+    final seenSymbols = <String>{};
+    final tfMarkets = <MemecoinMarket>[];
+    for (final m in rawTf) {
+      final symKey = m.symbol.trim().toUpperCase();
+      if (symKey.isEmpty || seenSymbols.add(symKey)) {
+        tfMarkets.add(m);
+        if (tfMarkets.length >= 100) break;
+      }
+    }
+
+    // Apply Top 10 (#1-10) / #11+ filter.
     final visible = tfMarkets.where((m) {
       final rank = m.trendingRank > 0 ? m.trendingRank : 999;
       if (_groupFilter == 'Defenders' && rank > 10) return false;
       if (_groupFilter == 'Challengers' && rank <= 10) return false;
-      if (q.isNotEmpty) {
-        final matchRank = rank.toString() == q;
-        final matchSym = m.symbol.toLowerCase().contains(q) ||
-            m.name.toLowerCase().contains(q);
-        return matchRank || matchSym;
-      }
       return true;
     }).toList();
 
-    final displayList = (_showAll || q.isNotEmpty || visible.length <= 25)
+    final displayList = (_showAll || visible.length <= 25)
         ? visible
         : visible.take(25).toList();
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // 1. Header + Separate-Market Timeframe Switcher (24h | 7d | 30d)
+        // Single compact control bar: Timeframe (24h | 7d | 30d) + Group (All | Top 10 | #11+)
         Padding(
           padding: const EdgeInsets.only(bottom: 12),
-          child: Wrap(
-            spacing: 14,
-            runSpacing: 10,
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Container(
-                        width: 7,
-                        height: 7,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: c.signalGreen,
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Text(
-                        'Solana Top 10 Race · #1–#100',
-                        style: TextStyle(
-                          fontSize: 19,
-                          fontWeight: FontWeight.w800,
-                          color: c.textPrimary,
-                          letterSpacing: -0.4,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 3),
-                  Text(
-                    'Defenders (#1–#10) stay Top 10 · Challengers (#11–#100) break into Top 10',
-                    style: TextStyle(fontSize: 12.5, color: c.textSecondary),
-                  ),
-                ],
-              ),
-              // Separate-Market Timeframe Switcher
               Container(
-                padding: const EdgeInsets.all(3),
+                padding: const EdgeInsets.all(2.5),
                 decoration: BoxDecoration(
-                  color: c.subtle,
+                  color: c.card,
                   borderRadius: BorderRadius.circular(999),
-                  border: Border.all(color: c.border),
                 ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    _tfPill(context, MarketTimeframe.oneDay, '1 Day (24h)'),
-                    _tfPill(context, MarketTimeframe.oneWeek, '1 Week (7d)'),
-                    _tfPill(context, MarketTimeframe.oneMonth, '1 Month (30d)'),
+                    _tfPill(context, MarketTimeframe.oneDay, '24h'),
+                    _tfPill(context, MarketTimeframe.oneWeek, '7d'),
+                    _tfPill(context, MarketTimeframe.oneMonth, '30d'),
                   ],
                 ),
               ),
-            ],
-          ),
-        ),
-
-        // 2. Group Filter Pills (All | Top 10 Defenders | Challengers #11-100) + Quick Rank/Coin Search
-        Padding(
-          padding: const EdgeInsets.only(bottom: 14),
-          child: Wrap(
-            spacing: 10,
-            runSpacing: 10,
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  _groupChip(context, 'All', 'All (#1–#${tfMarkets.length})'),
-                  _groupChip(context, 'Defenders', 'Top 10 Defenders'),
-                  _groupChip(context, 'Challengers', 'Challengers (#11–#100)'),
-                ],
-              ),
-              SizedBox(
-                width: widget.isDesktop ? 260 : double.infinity,
-                height: 36,
-                child: TextField(
-                  onChanged: (v) => setState(() => _rankSearch = v),
-                  style: TextStyle(fontSize: 12.5, color: c.textPrimary),
-                  decoration: InputDecoration(
-                    hintText: 'Jump to rank (#85) or coin...',
-                    hintStyle: TextStyle(fontSize: 12, color: c.textTertiary),
-                    prefixIcon: Icon(Icons.search, size: 16, color: c.textTertiary),
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 0),
-                    filled: true,
-                    fillColor: c.card,
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(999),
-                      borderSide: BorderSide(color: c.border),
-                    ),
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(999),
-                      borderSide: BorderSide(color: c.border),
-                    ),
-                    focusedBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(999),
-                      borderSide: BorderSide(color: c.signalGreen),
-                    ),
-                  ),
+              Container(
+                padding: const EdgeInsets.all(2.5),
+                decoration: BoxDecoration(
+                  color: c.card,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _groupChip(context, 'All', 'All'),
+                    _groupChip(context, 'Defenders', 'Top 10'),
+                    _groupChip(context, 'Challengers', '#11+'),
+                  ],
                 ),
               ),
             ],
@@ -2004,7 +1940,7 @@ class _LongTailTrendingLeaderboardState
                   padding: const EdgeInsets.all(28),
                   child: Center(
                     child: Text(
-                      'No Solana memecoins match "$_rankSearch".',
+                      'No Solana memecoins available.',
                       style: TextStyle(fontSize: 13, color: c.textSecondary),
                     ),
                   ),
@@ -2050,7 +1986,7 @@ class _LongTailTrendingLeaderboardState
           ),
         ),
 
-        if (!_showAll && visible.length > 25 && q.isEmpty)
+        if (!_showAll && visible.length > 25)
           Padding(
             padding: const EdgeInsets.only(top: 14),
             child: Center(
@@ -2105,27 +2041,24 @@ class _LongTailTrendingLeaderboardState
   Widget _groupChip(BuildContext context, String value, String label) {
     final c = context.tp;
     final selected = _groupFilter == value;
-    return InkWell(
+    return GestureDetector(
       onTap: () => setState(() {
         _groupFilter = value;
         _showAll = false;
       }),
-      borderRadius: BorderRadius.circular(999),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 150),
+        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
         decoration: BoxDecoration(
-          color: selected ? c.signalGreenTint : c.card,
+          color: selected ? c.textPrimary : Colors.transparent,
           borderRadius: BorderRadius.circular(999),
-          border: Border.all(
-            color: selected ? c.signalGreen.withValues(alpha: 0.6) : c.border,
-          ),
         ),
         child: Text(
           label,
           style: TextStyle(
             fontSize: 12,
-            fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-            color: selected ? c.signalGreen : c.textSecondary,
+            fontWeight: FontWeight.w700,
+            color: selected ? c.canvas : c.textSecondary,
           ),
         ),
       ),
