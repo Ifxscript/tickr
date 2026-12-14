@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 class TailPulseColors extends ThemeExtension<TailPulseColors> {
   const TailPulseColors({
     required this.canvas,
+    required this.chrome,
     required this.card,
     required this.subtle,
     required this.border,
@@ -19,6 +20,7 @@ class TailPulseColors extends ThemeExtension<TailPulseColors> {
   });
 
   final Color canvas;
+  final Color chrome;
   final Color card;
   final Color subtle;
   final Color border;
@@ -31,17 +33,13 @@ class TailPulseColors extends ThemeExtension<TailPulseColors> {
   final Color downFill;
   final Color onDownFill;
 
-  /// Dark Mode tokens:
-  /// - #F5F5F7 on #121212 => 17.21:1
-  /// - #A3A3A3 on #121212 => 7.43:1
-  /// - #8E8E93 on #121212 => 5.75:1
-  /// - #16C784 on #121212 => 8.51:1
-  /// - #000000 on #16C784 => 9.54:1
+  /// Dark Mode tokens (4-tier elevation: #000000 canvas -> #121212 chrome -> #17171A cards -> #222226 inputs/pills):
   static const dark = TailPulseColors(
     canvas: Color(0xFF000000),
-    card: Color(0xFF121212),
-    subtle: Color(0xFF1C1C1E),
-    border: Color(0xFF262626),
+    chrome: Color(0xFF121212),
+    card: Color(0xFF17171A),
+    subtle: Color(0xFF222226),
+    border: Color(0xFF2C2C30),
     textPrimary: Color(0xFFF5F5F7),
     textSecondary: Color(0xFFA3A3A3),
     textTertiary: Color(0xFF8E8E93),
@@ -53,16 +51,12 @@ class TailPulseColors extends ThemeExtension<TailPulseColors> {
   );
 
   /// Light Mode tokens:
-  /// - #0B0B0B on #FFFFFF => 19.68:1
-  /// - #525252 on #F5F5F5 => 7.17:1
-  /// - #595959 on #F5F5F5 => 6.30:1
-  /// - #0A7B50 on #FFFFFF => 5.30:1
-  /// - #FFFFFF on #0A7B50 => 5.30:1
   static const light = TailPulseColors(
     canvas: Color(0xFFFFFFFF),
-    card: Color(0xFFF5F5F5),
-    subtle: Color(0xFFEBEBEB),
-    border: Color(0xFFE5E5E5),
+    chrome: Color(0xFFF2F2F4),
+    card: Color(0xFFF7F7F9),
+    subtle: Color(0xFFEBEBEF),
+    border: Color(0xFFE2E2E6),
     textPrimary: Color(0xFF0B0B0B),
     textSecondary: Color(0xFF525252),
     textTertiary: Color(0xFF595959),
@@ -76,6 +70,7 @@ class TailPulseColors extends ThemeExtension<TailPulseColors> {
   @override
   TailPulseColors copyWith({
     Color? canvas,
+    Color? chrome,
     Color? card,
     Color? subtle,
     Color? border,
@@ -90,6 +85,7 @@ class TailPulseColors extends ThemeExtension<TailPulseColors> {
   }) {
     return TailPulseColors(
       canvas: canvas ?? this.canvas,
+      chrome: chrome ?? this.chrome,
       card: card ?? this.card,
       subtle: subtle ?? this.subtle,
       border: border ?? this.border,
@@ -109,6 +105,7 @@ class TailPulseColors extends ThemeExtension<TailPulseColors> {
     if (other is! TailPulseColors) return this;
     return TailPulseColors(
       canvas: Color.lerp(canvas, other.canvas, t)!,
+      chrome: Color.lerp(chrome, other.chrome, t)!,
       card: Color.lerp(card, other.card, t)!,
       subtle: Color.lerp(subtle, other.subtle, t)!,
       border: Color.lerp(border, other.border, t)!,
@@ -260,7 +257,7 @@ class TailPulseTheme {
         ),
       ),
       bottomSheetTheme: BottomSheetThemeData(
-        backgroundColor: c.card,
+        backgroundColor: c.chrome,
         surfaceTintColor: Colors.transparent,
         showDragHandle: true,
         dragHandleColor: c.border,

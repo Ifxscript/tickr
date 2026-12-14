@@ -85,7 +85,7 @@ class _ComboSlipSheetState extends State<_ComboSlipSheet> {
             margin: EdgeInsets.zero,
             padding: const EdgeInsets.fromLTRB(18, 14, 18, 18),
             decoration: BoxDecoration(
-              color: c.card,
+              color: c.chrome,
               borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
             ),
             child: Column(

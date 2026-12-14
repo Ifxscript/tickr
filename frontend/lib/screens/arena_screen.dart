@@ -577,7 +577,7 @@ class _ArenaScreenState extends State<ArenaScreen> {
                       child: Container(
                         padding: const EdgeInsets.symmetric(horizontal: 14),
                         decoration: BoxDecoration(
-                          color: c.canvas,
+                          color: c.chrome,
                           border: Border(bottom: BorderSide(color: c.border)),
                         ),
                         child: Row(
@@ -690,7 +690,7 @@ class _ArenaScreenState extends State<ArenaScreen> {
                 ),
                 Container(
                   decoration: BoxDecoration(
-                    color: c.card,
+                    color: c.chrome,
                     border: Border(top: BorderSide(color: c.border)),
                   ),
                   padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),

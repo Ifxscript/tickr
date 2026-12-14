@@ -288,14 +288,17 @@ class _AppShellState extends State<AppShell> {
 
             return Scaffold(
               body: SafeArea(
+                top: false,
                 child: Column(
                   children: [
-                    // Tier 1: Polymarket-style Main Header Bar.
+                    // Tier 1: Polymarket-style Main Header Bar (matches bottom nav chrome).
                     Container(
-                      color: c.canvas,
-                      padding: EdgeInsets.symmetric(
-                        horizontal: isDesktop ? 24 : 14,
-                        vertical: 10,
+                      color: c.chrome,
+                      padding: EdgeInsets.fromLTRB(
+                        isDesktop ? 24 : 14,
+                        MediaQuery.paddingOf(context).top + 10,
+                        isDesktop ? 24 : 14,
+                        10,
                       ),
                       child: Center(
                         child: ConstrainedBox(
@@ -832,7 +835,8 @@ class _AppShellState extends State<AppShell> {
                             alignment: Alignment.bottomCenter,
                             minHeight: 48,
                             maxHeight: 48,
-                            child: Padding(
+                            child: Container(
+                              color: c.chrome,
                               padding: const EdgeInsets.fromLTRB(14, 0, 14, 8),
                               child: _HeaderSearchField(onChanged: _onSearchChanged),
                             ),
@@ -853,7 +857,7 @@ class _AppShellState extends State<AppShell> {
                           child: Container(
                             width: double.infinity,
                             decoration: BoxDecoration(
-                              color: c.canvas,
+                              color: c.chrome,
                               border: Border(bottom: BorderSide(color: c.border)),
                             ),
                             padding: EdgeInsets.symmetric(
@@ -1042,7 +1046,7 @@ class _CompactAutoHideMobileNav extends StatelessWidget {
           child: Container(
             padding: EdgeInsets.only(bottom: bottomInset),
             decoration: BoxDecoration(
-              color: c.card,
+              color: c.chrome,
               border: Border(top: BorderSide(color: c.border)),
             ),
             child: SizedBox(
@@ -1221,7 +1225,7 @@ class _HeaderSearchField extends StatelessWidget {
             ),
           ),
           filled: true,
-          fillColor: c.card,
+          fillColor: c.subtle,
           contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 0),
           border: OutlineInputBorder(
             borderRadius: BorderRadius.circular(10),
