@@ -148,6 +148,8 @@ class MarketsScreen extends StatelessWidget {
                       onTapSafety: () => showSafetyGuardrailsSheet(context, m),
                     ),
                     onOpenComboTab: onOpenComboTab ?? () {},
+                    onOpenMarket: onOpenMarket,
+                    onOpenSinglesTab: onOpenSinglesTab,
                   ),
                 ),
               ),
