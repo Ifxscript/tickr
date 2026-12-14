@@ -137,41 +137,14 @@ class _ComboScreenState extends State<ComboScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 if (!isDesktop) ...[
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        'Tap 2–6 odds to build a Combo',
-                        style: TextStyle(fontSize: 12.5, color: c.textTertiary),
-                      ),
-                      InkWell(
-                        onTap: () => setState(() => _rightTab = _rightTab == 1 ? 0 : 1),
-                        borderRadius: BorderRadius.circular(999),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                          decoration: BoxDecoration(
-                            color: c.subtle,
-                            borderRadius: BorderRadius.circular(999),
-                            border: Border.all(color: c.border),
-                          ),
-                          child: Text(
-                            _rightTab == 1 ? 'Pick Odds' : 'My Combos (${combos.length})',
-                            style: TailPulseTheme.mono(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w700,
-                              color: c.textPrimary,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
+                  Text(
+                    'Tap 2–6 odds to build a Combo',
+                    style: TextStyle(fontSize: 12.5, color: c.textTertiary),
                   ),
                   const SizedBox(height: 8),
                 ],
 
-                if (!isDesktop && _rightTab == 1)
-                  _buildMyCombosList(c, combos)
-                else if (markets.isEmpty)
+                if (markets.isEmpty)
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 32),
                     child: Text(
@@ -320,7 +293,6 @@ class _ComboScreenState extends State<ComboScreen> {
       decoration: BoxDecoration(
         color: c.card,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: c.border),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -803,11 +775,6 @@ class _OddsPickButton extends StatelessWidget {
         decoration: BoxDecoration(
           color: bg,
           borderRadius: BorderRadius.circular(10),
-          border: Border.all(
-            color: selected
-                ? (isPrimarySide ? c.signalGreen : c.downFill)
-                : c.border,
-          ),
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,

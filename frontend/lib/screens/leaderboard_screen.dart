@@ -459,12 +459,12 @@ class _PodiumBentoCard extends StatelessWidget {
       color: c.card,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(20),
-        side: BorderSide(
-          color: (isFirst || copying || entry.isCurrentUser)
-              ? c.signalGreen.withValues(alpha: isFirst ? 0.75 : 0.9)
-              : c.border.withValues(alpha: 0.85),
-          width: isFirst ? 1.3 : 1,
-        ),
+        side: (isFirst || copying || entry.isCurrentUser)
+            ? BorderSide(
+                color: c.signalGreen.withValues(alpha: isFirst ? 0.75 : 0.9),
+                width: isFirst ? 1.3 : 1,
+              )
+            : BorderSide.none,
       ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(

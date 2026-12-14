@@ -444,7 +444,6 @@ class _HomeCombinedHeroCarouselState extends State<HomeCombinedHeroCarousel> {
                 color: c.card,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(16),
-                  side: BorderSide(color: c.border.withValues(alpha: 0.9)),
                 ),
                 clipBehavior: Clip.antiAlias,
                 child: InkWell(
@@ -491,7 +490,6 @@ class _HomeCombinedHeroCarouselState extends State<HomeCombinedHeroCarousel> {
                 color: c.card,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(16),
-                  side: BorderSide(color: c.signalGreen.withValues(alpha: 0.45)),
                 ),
                 clipBehavior: Clip.antiAlias,
                 child: InkWell(
@@ -657,7 +655,6 @@ class _HomeCombinedHeroCarouselState extends State<HomeCombinedHeroCarousel> {
       color: c.card,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(20),
-        side: BorderSide(color: c.border.withValues(alpha: 0.9)),
       ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -884,7 +881,6 @@ class _HomeCombinedHeroCarouselState extends State<HomeCombinedHeroCarousel> {
       decoration: BoxDecoration(
         color: c.card,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: c.border.withValues(alpha: 0.9)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1195,7 +1191,6 @@ class _HomeCombinedHeroCarouselState extends State<HomeCombinedHeroCarousel> {
       decoration: BoxDecoration(
         color: c.card,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: c.border.withValues(alpha: 0.9)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1467,7 +1462,6 @@ class FeaturedCombosStrip extends StatelessWidget {
                   decoration: BoxDecoration(
                     color: c.card,
                     borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: c.border),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,

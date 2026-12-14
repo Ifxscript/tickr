@@ -1056,10 +1056,9 @@ class _MarketTypeCardRouter extends StatelessWidget {
         color: c.card,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(20),
-          side: BorderSide(
-            color: activeBet != null ? c.signalGreen : c.border.withValues(alpha: 0.85),
-            width: activeBet != null ? 1.4 : 1,
-          ),
+          side: activeBet != null
+              ? BorderSide(color: c.signalGreen, width: 1.4)
+              : BorderSide.none,
         ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
@@ -1959,7 +1958,6 @@ class _LongTailTrendingLeaderboardState
           decoration: BoxDecoration(
             color: c.card,
             borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: c.border.withValues(alpha: 0.85)),
           ),
           clipBehavior: Clip.antiAlias,
           child: Column(
