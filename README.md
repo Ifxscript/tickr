@@ -2,6 +2,9 @@
 
 A Solana memecoin prediction platform built around fixed-odds markets.
 
+* **Live App:** https://tickr-flax-iota.vercel.app
+* **Live API:** https://tickr-production-4488d0d0.up.railway.app
+
 `tickr.` lets users predict price movements and other market activity across Solana memecoins. Users can place individual bets or combine multiple predictions into a single ticket.
 
 The project runs on Solana Devnet and uses CoinGecko API for market data.
