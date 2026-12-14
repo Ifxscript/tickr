@@ -40,13 +40,10 @@ class _ComboScreenState extends State<ComboScreen> {
     widget.store.syncCombosFromBackend();
   }
 
-  /// Combo builder only allows 1h / 24h Up/Down legs (5m/15m are Singles-only).
+  /// Every market in Combo must be 1h or 24h+ (5m/15m are Singles-only).
   bool _isComboEligible(MemecoinMarket m) {
     if (m.secondsRemaining <= 8) return false;
-    if (m.kind == MarketKind.upDown && m.timeframe.durationSeconds < 3600) {
-      return false;
-    }
-    return true;
+    return m.timeframe.durationSeconds >= 3600;
   }
 
   /// Counts how many total open Combo-eligible markets exist for a given token symbol.
@@ -1094,10 +1091,10 @@ class _OddsPickButton extends StatelessWidget {
       );
     }
     final bg = selected
-        ? (isPrimarySide ? c.signalGreen : c.downFill)
+        ? (isPrimarySide ? c.signalGreen : c.signalRed)
         : c.subtle;
     final fg = selected
-        ? (isPrimarySide ? c.onSignalGreen : c.onDownFill)
+        ? (isPrimarySide ? c.onSignalGreen : c.onSignalRed)
         : c.textPrimary;
 
     return InkWell(
@@ -1129,7 +1126,7 @@ class _OddsPickButton extends StatelessWidget {
               style: TailPulseTheme.mono(
                 fontSize: 12.5,
                 fontWeight: FontWeight.w800,
-                color: selected ? fg : (isPrimarySide ? c.signalGreen : c.textPrimary),
+                color: selected ? fg : (isPrimarySide ? c.signalGreen : c.signalRed),
               ),
             ),
           ],

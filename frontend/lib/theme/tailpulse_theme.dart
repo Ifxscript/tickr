@@ -15,6 +15,9 @@ class TailPulseColors extends ThemeExtension<TailPulseColors> {
     required this.signalGreen,
     required this.onSignalGreen,
     required this.signalGreenTint,
+    required this.signalRed,
+    required this.onSignalRed,
+    required this.signalRedTint,
     required this.downFill,
     required this.onDownFill,
   });
@@ -30,6 +33,9 @@ class TailPulseColors extends ThemeExtension<TailPulseColors> {
   final Color signalGreen;
   final Color onSignalGreen;
   final Color signalGreenTint;
+  final Color signalRed;
+  final Color onSignalRed;
+  final Color signalRedTint;
   final Color downFill;
   final Color onDownFill;
 
@@ -46,6 +52,9 @@ class TailPulseColors extends ThemeExtension<TailPulseColors> {
     signalGreen: Color(0xFF16C784),
     onSignalGreen: Color(0xFF000000),
     signalGreenTint: Color(0x1F16C784),
+    signalRed: Color(0xFFEF4444),
+    onSignalRed: Color(0xFFFFFFFF),
+    signalRedTint: Color(0x24EF4444),
     downFill: Color(0xFFF5F5F7),
     onDownFill: Color(0xFF000000),
   );
@@ -63,6 +72,9 @@ class TailPulseColors extends ThemeExtension<TailPulseColors> {
     signalGreen: Color(0xFF0A7B50),
     onSignalGreen: Color(0xFFFFFFFF),
     signalGreenTint: Color(0x1A0A7B50),
+    signalRed: Color(0xFFDC2626),
+    onSignalRed: Color(0xFFFFFFFF),
+    signalRedTint: Color(0x1ADC2626),
     downFill: Color(0xFF0B0B0B),
     onDownFill: Color(0xFFFFFFFF),
   );
@@ -80,6 +92,9 @@ class TailPulseColors extends ThemeExtension<TailPulseColors> {
     Color? signalGreen,
     Color? onSignalGreen,
     Color? signalGreenTint,
+    Color? signalRed,
+    Color? onSignalRed,
+    Color? signalRedTint,
     Color? downFill,
     Color? onDownFill,
   }) {
@@ -95,6 +110,9 @@ class TailPulseColors extends ThemeExtension<TailPulseColors> {
       signalGreen: signalGreen ?? this.signalGreen,
       onSignalGreen: onSignalGreen ?? this.onSignalGreen,
       signalGreenTint: signalGreenTint ?? this.signalGreenTint,
+      signalRed: signalRed ?? this.signalRed,
+      onSignalRed: onSignalRed ?? this.onSignalRed,
+      signalRedTint: signalRedTint ?? this.signalRedTint,
       downFill: downFill ?? this.downFill,
       onDownFill: onDownFill ?? this.onDownFill,
     );
@@ -115,6 +133,9 @@ class TailPulseColors extends ThemeExtension<TailPulseColors> {
       signalGreen: Color.lerp(signalGreen, other.signalGreen, t)!,
       onSignalGreen: Color.lerp(onSignalGreen, other.onSignalGreen, t)!,
       signalGreenTint: Color.lerp(signalGreenTint, other.signalGreenTint, t)!,
+      signalRed: Color.lerp(signalRed, other.signalRed, t)!,
+      onSignalRed: Color.lerp(onSignalRed, other.onSignalRed, t)!,
+      signalRedTint: Color.lerp(signalRedTint, other.signalRedTint, t)!,
       downFill: Color.lerp(downFill, other.downFill, t)!,
       onDownFill: Color.lerp(onDownFill, other.onDownFill, t)!,
     );

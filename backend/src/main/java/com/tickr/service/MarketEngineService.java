@@ -574,6 +574,16 @@ public class MarketEngineService {
                         "CoinGecko Dual-Pool TWAP % Delta",
                         "15m", 900, 60, 0, 0, rem, nowMs);
             }
+            // 1h Battle for Combo builder
+            String id1h = "live-battle1h-" + a.symbol().toLowerCase() + "-" + b.symbol().toLowerCase();
+            if (!markets.containsKey(id1h)) {
+                int rem1h = 1200 + rng.nextInt(2100);
+                addLiveMarket(id1h, a, b, MarketKind.BATTLE,
+                        a.symbol() + " vs " + b.symbol() + " · 1h Gain",
+                        a.symbol(), b.symbol(),
+                        "CoinGecko Dual-Pool TWAP % Delta",
+                        "1h", 3600, 120, 0, 0, rem1h, nowMs);
+            }
             battlesAdded++;
         }
 
@@ -590,6 +600,16 @@ public class MarketEngineService {
                         "Buys", "Sells",
                         "CoinGecko Onchain transactions.m15",
                         "15m", 900, 60, 0, 0, rem, nowMs);
+            }
+            // 1h Flow for Combo builder
+            String id1h = "live-flow1h-" + t.symbol().toLowerCase();
+            if (!markets.containsKey(id1h)) {
+                int rem1h = 1200 + rng.nextInt(2100);
+                addLiveMarket(id1h, t, null, MarketKind.BUY_SELL,
+                        t.symbol() + " More Buys than Sells? (1h)",
+                        "Buys", "Sells",
+                        "CoinGecko Onchain transactions.h1",
+                        "1h", 3600, 120, 0, 0, rem1h, nowMs);
             }
             flowAdded++;
         }
@@ -1329,9 +1349,9 @@ public class MarketEngineService {
             if (m.secondsRemaining <= 5) {
                 throw new IllegalArgumentException(m.symbol + " is locking for settlement — pick another market.");
             }
-            if (m.kind == MarketKind.UP_DOWN && m.durationSeconds < 3600) {
+            if (m.durationSeconds < 3600) {
                 throw new IllegalArgumentException(
-                        m.symbol + " " + m.timeframeLabel + " is Singles only — use 1h or 24h Up/Down for Combos."
+                        m.symbol + " " + m.timeframeLabel + " is Singles only — Combo legs must be 1h or 24h+."
                 );
             }
             if (OddsEngine.isSideLocked(m, lr.direction())) {

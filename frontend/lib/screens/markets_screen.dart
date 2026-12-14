@@ -258,7 +258,7 @@ class MarketsScreen extends StatelessWidget {
                     crossAxisCount: crossAxisCount,
                     crossAxisSpacing: 12,
                     mainAxisSpacing: 10,
-                    mainAxisExtent: width < 820 ? 162 : 214,
+                    mainAxisExtent: width < 820 ? 178 : 218,
                   ),
                   delegate: SliverChildBuilderDelegate(
                     (context, index) {
@@ -1250,7 +1250,7 @@ class _MarketTypeCardRouter extends StatelessWidget {
                   Container(
                     padding: EdgeInsets.symmetric(horizontal: 6, vertical: compact ? 1 : 2),
                     decoration: BoxDecoration(
-                      color: isPositive ? c.signalGreenTint : c.subtle,
+                      color: isPositive ? c.signalGreenTint : c.signalRedTint,
                       borderRadius: BorderRadius.circular(999),
                     ),
                     child: Text(
@@ -1259,7 +1259,7 @@ class _MarketTypeCardRouter extends StatelessWidget {
                       style: TailPulseTheme.mono(
                         fontSize: compact ? 10 : 11,
                         fontWeight: FontWeight.w700,
-                        color: isPositive ? c.signalGreen : c.textSecondary,
+                        color: isPositive ? c.signalGreen : c.signalRed,
                       ),
                     ),
                   ),
@@ -1289,7 +1289,7 @@ class _MarketTypeCardRouter extends StatelessWidget {
               painter: _MiniSparklinePainter(
                 points: market.priceHistory.map((s) => s.priceUsd).toList(growable: false),
                 entryPrice: market.startPriceUsd,
-                lineColor: isPositive ? c.signalGreen : c.textPrimary,
+                lineColor: isPositive ? c.signalGreen : c.signalRed,
                 baselineColor: c.border,
               ),
             ),
@@ -1590,7 +1590,7 @@ class _MarketTypeCardRouter extends StatelessWidget {
     final downLocked = market.isSideLocked(PredictionDirection.down);
 
     return Container(
-      height: MediaQuery.sizeOf(context).width < 900 ? 34 : 40,
+      height: MediaQuery.sizeOf(context).width < 900 ? 42 : 44,
       padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(
         color: c.subtle,
@@ -1632,7 +1632,7 @@ class _MarketTypeCardRouter extends StatelessWidget {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TailPulseTheme.mono(
-                              fontSize: 12,
+                              fontSize: 13,
                               fontWeight: FontWeight.w800,
                               color: onGreenText,
                             ),
@@ -1647,7 +1647,9 @@ class _MarketTypeCardRouter extends StatelessWidget {
             child: Material(
               color: downLocked
                   ? c.subtle
-                  : (pickedDown ? c.textPrimary : c.card),
+                  : (market.kind == MarketKind.battle
+                      ? (pickedDown ? c.textPrimary : c.card)
+                      : c.signalRed),
               borderRadius: BorderRadius.circular(999),
               clipBehavior: Clip.antiAlias,
               child: InkWell(
@@ -1678,9 +1680,11 @@ class _MarketTypeCardRouter extends StatelessWidget {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TailPulseTheme.mono(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w700,
-                              color: pickedDown ? c.card : c.textPrimary,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w800,
+                              color: market.kind == MarketKind.battle
+                                  ? (pickedDown ? c.card : c.textPrimary)
+                                  : c.onSignalRed,
                             ),
                           ),
                   ),
@@ -2192,7 +2196,7 @@ class _LongTailTrendingLeaderboardState
                       style: TailPulseTheme.mono(
                         fontSize: 12.5,
                         fontWeight: FontWeight.w700,
-                        color: positive24h ? c.signalGreen : c.textSecondary,
+                        color: positive24h ? c.signalGreen : c.signalRed,
                       ),
                     ),
                   ),
@@ -2273,7 +2277,7 @@ class _LongTailTrendingLeaderboardState
                           overflow: TextOverflow.ellipsis,
                           style: TailPulseTheme.mono(
                             fontSize: 10.5,
-                            color: positive24h ? c.signalGreen : c.textSecondary,
+                            color: positive24h ? c.signalGreen : c.signalRed,
                           ),
                         ),
                       ],
@@ -2362,7 +2366,7 @@ class _LongTailTrendingLeaderboardState
           const SizedBox(width: 3),
           Expanded(
             child: Material(
-              color: downLocked ? c.subtle : c.card,
+              color: downLocked ? c.subtle : c.signalRed,
               borderRadius: BorderRadius.circular(999),
               clipBehavior: Clip.antiAlias,
               child: InkWell(
@@ -2392,8 +2396,8 @@ class _LongTailTrendingLeaderboardState
                           overflow: TextOverflow.ellipsis,
                           style: TailPulseTheme.mono(
                             fontSize: 11,
-                            fontWeight: FontWeight.w700,
-                            color: c.textPrimary,
+                            fontWeight: FontWeight.w800,
+                            color: c.onSignalRed,
                           ),
                         ),
                 ),

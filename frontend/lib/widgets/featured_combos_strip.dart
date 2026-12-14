@@ -33,7 +33,9 @@ class FeaturedComboPreset {
 
 /// Builds 3 live, strategically curated Featured Combos from currently open Solana markets.
 List<FeaturedComboPreset> buildFeaturedCombos(List<MemecoinMarket> markets) {
-  final open = markets.where((m) => m.secondsRemaining > 15).toList();
+  final open = markets
+      .where((m) => m.secondsRemaining > 15 && m.timeframe.durationSeconds >= 3600)
+      .toList();
   if (open.length < 2) return const [];
 
   ComboSlipLeg legOf(MemecoinMarket m, PredictionDirection dir) {
@@ -241,7 +243,7 @@ class _HomeCombinedHeroCarouselState extends State<HomeCombinedHeroCarousel> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SizedBox(
-          height: 164,
+          height: 180,
           child: PageView.builder(
             controller: _pageController,
             padEnds: false,
@@ -765,7 +767,7 @@ class _HomeCombinedHeroCarouselState extends State<HomeCombinedHeroCarousel> {
                                 style: TailPulseTheme.mono(
                                   fontSize: 12.5,
                                   fontWeight: FontWeight.w700,
-                                  color: deltaPos ? c.signalGreen : c.textSecondary,
+                                  color: deltaPos ? c.signalGreen : c.signalRed,
                                 ),
                               ),
                             ],
@@ -811,7 +813,7 @@ class _HomeCombinedHeroCarouselState extends State<HomeCombinedHeroCarousel> {
                             children: [
                               _legendDot(c.signalGreen, '${m.sideALabel} $upPct%'),
                               const SizedBox(width: 14),
-                              _legendDot(c.textTertiary, '${m.sideBLabel} $downPct%'),
+                              _legendDot(c.signalRed, '${m.sideBLabel} $downPct%'),
                             ],
                           ),
                           const SizedBox(height: 8),
@@ -820,7 +822,7 @@ class _HomeCombinedHeroCarouselState extends State<HomeCombinedHeroCarousel> {
                               painter: _HeroSpotlightChartPainter(
                                 points: m.priceHistory.map((p) => p.priceUsd).toList(),
                                 entryPrice: m.startPriceUsd,
-                                lineColor: deltaPos ? c.signalGreen : c.textPrimary,
+                                lineColor: deltaPos ? c.signalGreen : c.signalRed,
                                 gridColor: c.border.withValues(alpha: 0.45),
                                 labelColor: c.textTertiary,
                               ),

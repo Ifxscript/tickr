@@ -622,7 +622,7 @@ class _ArenaScreenState extends State<ArenaScreen> {
                               style: TailPulseTheme.mono(
                                 fontSize: 12,
                                 fontWeight: FontWeight.w700,
-                                color: isUp ? c.signalGreen : c.textPrimary,
+                                color: isUp ? c.signalGreen : c.signalRed,
                               ),
                             ),
                             const SizedBox(width: 8),
@@ -1769,13 +1769,19 @@ class _ArenaScreenState extends State<ArenaScreen> {
                       ? null
                       : () => setState(() => _selectedDirection = PredictionDirection.down),
                   style: FilledButton.styleFrom(
-                    backgroundColor: !upSelected && !downLocked ? c.downFill : c.subtle,
+                    backgroundColor: !upSelected && !downLocked
+                        ? (market.kind == MarketKind.battle ? c.downFill : c.signalRed)
+                        : c.subtle,
                     disabledBackgroundColor: c.subtle.withValues(alpha: 0.6),
-                    foregroundColor: !upSelected && !downLocked ? c.onDownFill : c.textSecondary,
+                    foregroundColor: !upSelected && !downLocked
+                        ? (market.kind == MarketKind.battle ? c.onDownFill : c.onSignalRed)
+                        : c.textSecondary,
                     disabledForegroundColor: c.textTertiary,
                     elevation: 0,
                     side: BorderSide(
-                      color: !upSelected && !downLocked ? c.downFill : c.border,
+                      color: !upSelected && !downLocked
+                          ? (market.kind == MarketKind.battle ? c.downFill : c.signalRed)
+                          : c.border,
                     ),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(11),
@@ -1806,7 +1812,9 @@ class _ArenaScreenState extends State<ArenaScreen> {
                           style: TailPulseTheme.mono(
                             fontSize: 14,
                             fontWeight: FontWeight.w700,
-                            color: !upSelected ? c.onDownFill : c.textSecondary,
+                            color: !upSelected
+                                ? (market.kind == MarketKind.battle ? c.onDownFill : c.onSignalRed)
+                                : c.textSecondary,
                           ),
                         ),
                 ),
@@ -1879,9 +1887,13 @@ class _ArenaScreenState extends State<ArenaScreen> {
                 ? null
                 : () => _reviewAndConfirmBet(market, _selectedStake),
             style: FilledButton.styleFrom(
-              backgroundColor: upSelected ? c.signalGreen : c.downFill,
+              backgroundColor: upSelected
+                  ? c.signalGreen
+                  : (market.kind == MarketKind.battle ? c.downFill : c.signalRed),
               disabledBackgroundColor: c.subtle,
-              foregroundColor: upSelected ? c.onSignalGreen : c.onDownFill,
+              foregroundColor: upSelected
+                  ? c.onSignalGreen
+                  : (market.kind == MarketKind.battle ? c.onDownFill : c.onSignalRed),
               elevation: 0,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(11),
@@ -1898,7 +1910,9 @@ class _ArenaScreenState extends State<ArenaScreen> {
                 fontWeight: FontWeight.w800,
                 color: bothLocked
                     ? c.textTertiary
-                    : (upSelected ? c.onSignalGreen : c.onDownFill),
+                    : (upSelected
+                        ? c.onSignalGreen
+                        : (market.kind == MarketKind.battle ? c.onDownFill : c.onSignalRed)),
               ),
             ),
           ),

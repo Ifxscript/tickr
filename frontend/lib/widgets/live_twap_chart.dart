@@ -79,7 +79,7 @@ class LiveTwapChart extends StatelessWidget {
                   twapFraction:
                       (market.timeframe.twapWindowSeconds / market.timeframe.durationSeconds)
                           .clamp(0.15, 0.35),
-                  lineColor: isAboveEntry ? c.signalGreen : c.textPrimary,
+                  lineColor: isAboveEntry ? c.signalGreen : c.signalRed,
                   entryLineColor: c.textTertiary,
                   twapBandColor: market.isInTwapWindow
                       ? c.signalGreen.withValues(alpha: 0.10)
