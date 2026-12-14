@@ -31,6 +31,7 @@ class _AppShellState extends State<AppShell> {
   String _selectedCategory = 'All';
   String? _activeMarketId;
   LeaderboardEntry? _activeTrader;
+  bool _showMobileNav = true;
 
   static const _categories = [
     'All',
@@ -144,12 +145,30 @@ class _AppShellState extends State<AppShell> {
       _selectedIndex = index;
       _activeMarketId = null;
       _activeTrader = null;
+      _showMobileNav = true;
       if (index == 0) {
         _selectedCategory = 'All';
         _searchQuery = '';
       }
     });
     _syncRouteHash();
+  }
+
+  bool _handleBodyScroll(ScrollNotification notification) {
+    if (notification.metrics.axis != Axis.vertical) return false;
+    if (notification is ScrollUpdateNotification) {
+      final delta = notification.scrollDelta ?? 0.0;
+      if (notification.metrics.pixels <= 16) {
+        if (!_showMobileNav) {
+          setState(() => _showMobileNav = true);
+        }
+      } else if (delta > 6 && _showMobileNav) {
+        setState(() => _showMobileNav = false);
+      } else if (delta < -4 && !_showMobileNav) {
+        setState(() => _showMobileNav = true);
+      }
+    }
+    return false;
   }
 
   void _openMarketArena(String marketId) {
@@ -916,10 +935,13 @@ class _AppShellState extends State<AppShell> {
 
                     // Main Content Body.
                     Expanded(
-                      child: Center(
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 1320),
-                          child: activeBody,
+                      child: NotificationListener<ScrollNotification>(
+                        onNotification: _handleBodyScroll,
+                        child: Center(
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 1320),
+                            child: activeBody,
+                          ),
                         ),
                       ),
                     ),
@@ -945,59 +967,161 @@ class _AppShellState extends State<AppShell> {
                       ),
                     ),
               bottomNavigationBar: isMobile
-                  ? Container(
-                      decoration: BoxDecoration(
-                        border: Border(top: BorderSide(color: c.border)),
-                      ),
-                      child: NavigationBar(
-                        selectedIndex: _selectedIndex > 4 ? 0 : _selectedIndex,
-                        onDestinationSelected: _selectTab,
-                        destinations: [
-                          const NavigationDestination(
-                            icon: Icon(LucideIcons.house),
-                            selectedIcon: Icon(LucideIcons.house),
-                            label: 'Home',
-                          ),
-                          const NavigationDestination(
-                            icon: Icon(Icons.show_chart_outlined),
-                            selectedIcon: Icon(Icons.show_chart),
-                            label: 'Singles',
-                          ),
-                          NavigationDestination(
-                            icon: Badge(
-                              isLabelVisible: widget.store.comboSlip.isNotEmpty,
-                              backgroundColor: c.signalGreen,
-                              textColor: c.onSignalGreen,
-                              label: Text('${widget.store.comboSlip.length}'),
-                              child: const Icon(LucideIcons.layers),
-                            ),
-                            selectedIcon: const Icon(LucideIcons.layers),
-                            label: 'Combo',
-                          ),
-                          NavigationDestination(
-                            icon: Badge(
-                              isLabelVisible: widget.store.activeBets.isNotEmpty,
-                              backgroundColor: c.signalGreen,
-                              textColor: c.onSignalGreen,
-                              label: Text('${widget.store.activeBets.length}'),
-                              child: const Icon(Icons.receipt_long_outlined),
-                            ),
-                            selectedIcon: const Icon(Icons.receipt_long),
-                            label: 'Bets',
-                          ),
-                          const NavigationDestination(
-                            icon: Icon(Icons.leaderboard_outlined),
-                            selectedIcon: Icon(Icons.leaderboard),
-                            label: 'Rank',
-                          ),
-                        ],
-                      ),
+                  ? _CompactAutoHideMobileNav(
+                      visible: _showMobileNav,
+                      selectedIndex: _selectedIndex > 4 ? 0 : _selectedIndex,
+                      comboCount: widget.store.comboSlip.length,
+                      activeBetCount: widget.store.activeBets.length,
+                      onSelect: _selectTab,
                     )
                   : null,
             );
           },
         );
       },
+    );
+  }
+}
+
+class _CompactAutoHideMobileNav extends StatelessWidget {
+  const _CompactAutoHideMobileNav({
+    required this.visible,
+    required this.selectedIndex,
+    required this.comboCount,
+    required this.activeBetCount,
+    required this.onSelect,
+  });
+
+  final bool visible;
+  final int selectedIndex;
+  final int comboCount;
+  final int activeBetCount;
+  final ValueChanged<int> onSelect;
+
+  static const double _barHeight = 54.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.tp;
+    final bottomInset = MediaQuery.paddingOf(context).bottom;
+    final fullHeight = _barHeight + bottomInset;
+
+    return ClipRect(
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOutCubic,
+        height: visible ? fullHeight : 0,
+        child: OverflowBox(
+          alignment: Alignment.topCenter,
+          minHeight: fullHeight,
+          maxHeight: fullHeight,
+          child: Container(
+            padding: EdgeInsets.only(bottom: bottomInset),
+            decoration: BoxDecoration(
+              color: c.canvas,
+              border: Border(top: BorderSide(color: c.border)),
+            ),
+            child: SizedBox(
+              height: _barHeight,
+              child: Row(
+                children: [
+                  _item(
+                    c,
+                    index: 0,
+                    icon: LucideIcons.house,
+                    selectedIcon: LucideIcons.house,
+                    label: 'Home',
+                  ),
+                  _item(
+                    c,
+                    index: 1,
+                    icon: Icons.show_chart_outlined,
+                    selectedIcon: Icons.show_chart,
+                    label: 'Singles',
+                  ),
+                  _item(
+                    c,
+                    index: 2,
+                    icon: LucideIcons.layers,
+                    selectedIcon: LucideIcons.layers,
+                    label: 'Combo',
+                    badgeCount: comboCount,
+                  ),
+                  _item(
+                    c,
+                    index: 3,
+                    icon: Icons.receipt_long_outlined,
+                    selectedIcon: Icons.receipt_long,
+                    label: 'Bets',
+                    badgeCount: activeBetCount,
+                  ),
+                  _item(
+                    c,
+                    index: 4,
+                    icon: Icons.leaderboard_outlined,
+                    selectedIcon: Icons.leaderboard,
+                    label: 'Rank',
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _item(
+    TailPulseColors c, {
+    required int index,
+    required IconData icon,
+    required IconData selectedIcon,
+    required String label,
+    int badgeCount = 0,
+  }) {
+    final selected = selectedIndex == index;
+    final iconWidget = Icon(
+      selected ? selectedIcon : icon,
+      size: 19,
+      color: selected ? c.textPrimary : c.textTertiary,
+    );
+
+    return Expanded(
+      child: InkWell(
+        onTap: () => onSelect(index),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
+              decoration: BoxDecoration(
+                color: selected ? c.subtle : Colors.transparent,
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: badgeCount > 0
+                  ? Badge(
+                      backgroundColor: c.signalGreen,
+                      textColor: c.onSignalGreen,
+                      label: Text('$badgeCount'),
+                      child: iconWidget,
+                    )
+                  : iconWidget,
+            ),
+            const SizedBox(height: 2),
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 10.5,
+                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                color: selected ? c.textPrimary : c.textTertiary,
+                height: 1.1,
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
