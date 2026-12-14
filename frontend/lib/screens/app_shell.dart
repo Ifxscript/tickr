@@ -1030,7 +1030,7 @@ class _CompactAutoHideMobileNav extends StatelessWidget {
           child: Container(
             padding: EdgeInsets.only(bottom: bottomInset),
             decoration: BoxDecoration(
-              color: c.canvas,
+              color: c.card,
               border: Border(top: BorderSide(color: c.border)),
             ),
             child: SizedBox(

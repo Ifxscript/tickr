@@ -17,7 +17,7 @@ Future<T?> withMobileSheetChrome<T>(
   try {
     return await openSheet();
   } finally {
-    SolanaWebBridge.setChromeBg(isDark ? '#000000' : '#FFFFFF');
+    SolanaWebBridge.setChromeBg(isDark ? '#121212' : '#F5F5F5');
   }
 }
 
