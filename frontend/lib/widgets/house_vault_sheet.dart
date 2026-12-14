@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:shadcn_ui/shadcn_ui.dart';
 import '../state/tailpulse_store.dart';
 import '../theme/tailpulse_theme.dart';
 import 'onboarding_sheets.dart';
@@ -12,17 +11,31 @@ Future<void> showHouseVaultSheet(
   BuildContext context, {
   required TailPulseStore store,
 }) {
+  final isDesktop = MediaQuery.sizeOf(context).width >= 680;
+  if (isDesktop) {
+    return showDialog<void>(
+      context: context,
+      barrierColor: Colors.black.withValues(alpha: 0.72),
+      builder: (_) => Dialog(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+        child: _HouseVaultSheet(store: store, isDialog: true),
+      ),
+    );
+  }
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
-    builder: (_) => _HouseVaultSheet(store: store),
+    builder: (_) => _HouseVaultSheet(store: store, isDialog: false),
   );
 }
 
 class _HouseVaultSheet extends StatefulWidget {
-  const _HouseVaultSheet({required this.store});
+  const _HouseVaultSheet({required this.store, required this.isDialog});
   final TailPulseStore store;
+  final bool isDialog;
 
   @override
   State<_HouseVaultSheet> createState() => _HouseVaultSheetState();
@@ -112,20 +125,35 @@ class _HouseVaultSheetState extends State<_HouseVaultSheet> {
         ? '${vaultAddr.substring(0, 4)}...${vaultAddr.substring(vaultAddr.length - 4)}'
         : vaultAddr;
 
-    return SafeArea(
-      top: false,
-      child: Container(
-        constraints: const BoxConstraints(maxWidth: 460),
-        margin: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-        padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
-        decoration: BoxDecoration(
-          color: c.card,
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: c.border),
-        ),
+    final card = Container(
+      constraints: BoxConstraints(maxWidth: widget.isDialog ? 480 : 460),
+      margin: widget.isDialog
+          ? EdgeInsets.zero
+          : const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      padding: EdgeInsets.fromLTRB(
+        widget.isDialog ? 24 : 20,
+        widget.isDialog ? 22 : 16,
+        widget.isDialog ? 24 : 20,
+        widget.isDialog ? 24 : 20,
+      ),
+      decoration: BoxDecoration(
+        color: c.card,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: c.border),
+        boxShadow: widget.isDialog
+            ? [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.45),
+                  blurRadius: 36,
+                  offset: const Offset(0, 16),
+                ),
+              ]
+            : null,
+      ),
+      child: SingleChildScrollView(
         child: _loading
             ? const Padding(
-                padding: EdgeInsets.symmetric(vertical: 40),
+                padding: EdgeInsets.symmetric(vertical: 48),
                 child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
               )
             : Column(
@@ -135,6 +163,21 @@ class _HouseVaultSheetState extends State<_HouseVaultSheet> {
                   // Header
                   Row(
                     children: [
+                      Container(
+                        width: 36,
+                        height: 36,
+                        decoration: BoxDecoration(
+                          color: c.subtle,
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: c.border),
+                        ),
+                        child: Icon(
+                          Icons.account_balance_outlined,
+                          size: 18,
+                          color: c.textPrimary,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -172,18 +215,26 @@ class _HouseVaultSheetState extends State<_HouseVaultSheet> {
                                     ),
                                   ),
                                   const SizedBox(width: 4),
-                                  Icon(LucideIcons.copy, size: 11, color: c.textTertiary),
+                                  Icon(Icons.copy_rounded, size: 11, color: c.textTertiary),
                                 ],
                               ),
                             ),
                           ],
                         ),
                       ),
-                      IconButton(
-                        onPressed: () => Navigator.of(context).pop(),
-                        icon: Icon(LucideIcons.x, size: 16, color: c.textTertiary),
-                        padding: EdgeInsets.zero,
-                        constraints: const BoxConstraints(),
+                      InkWell(
+                        onTap: () => Navigator.of(context).pop(),
+                        borderRadius: BorderRadius.circular(999),
+                        child: Container(
+                          width: 30,
+                          height: 30,
+                          decoration: BoxDecoration(
+                            color: c.subtle,
+                            shape: BoxShape.circle,
+                            border: Border.all(color: c.border),
+                          ),
+                          child: Icon(Icons.close_rounded, size: 16, color: c.textSecondary),
+                        ),
                       ),
                     ],
                   ),
@@ -442,6 +493,8 @@ class _HouseVaultSheetState extends State<_HouseVaultSheet> {
               ),
       ),
     );
+
+    return widget.isDialog ? card : SafeArea(top: false, child: card);
   }
 
   Widget _metric(TailPulseColors c, String label, String value, {bool green = false}) {

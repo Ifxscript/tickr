@@ -406,32 +406,42 @@ class _AppShellState extends State<AppShell> {
 
                               // Right Actions: Vault (LP) + ⓘ How it works (desktop only) + Auth / Avatar.
                               if (isDesktop) ...[
-                                TextButton.icon(
-                                  onPressed: () => showHouseVaultSheet(
+                                InkWell(
+                                  onTap: () => showHouseVaultSheet(
                                     context,
                                     store: widget.store,
                                   ),
-                                  icon: Icon(
-                                    LucideIcons.vault,
-                                    size: 15,
-                                    color: c.signalGreen,
-                                  ),
-                                  label: Text(
-                                    'Vault',
-                                    style: TextStyle(
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w600,
-                                      color: c.textPrimary,
+                                  borderRadius: BorderRadius.circular(999),
+                                  child: Container(
+                                    height: 34,
+                                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                                    decoration: BoxDecoration(
+                                      color: c.subtle,
+                                      borderRadius: BorderRadius.circular(999),
+                                      border: Border.all(color: c.border),
                                     ),
-                                  ),
-                                  style: TextButton.styleFrom(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 10,
-                                      vertical: 8,
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(
+                                          Icons.account_balance_outlined,
+                                          size: 15,
+                                          color: c.textPrimary,
+                                        ),
+                                        const SizedBox(width: 6),
+                                        Text(
+                                          'Vault',
+                                          style: TextStyle(
+                                            fontSize: 12.5,
+                                            fontWeight: FontWeight.w600,
+                                            color: c.textPrimary,
+                                          ),
+                                        ),
+                                      ],
                                     ),
                                   ),
                                 ),
-                                const SizedBox(width: 2),
+                                const SizedBox(width: 6),
                                 TextButton.icon(
                                   onPressed: () => showHowItWorksSheet(
                                     context,
@@ -571,8 +581,8 @@ class _AppShellState extends State<AppShell> {
                                         height: 42,
                                         child: Row(
                                           children: [
-                                            Icon(LucideIcons.vault,
-                                                size: 16, color: c.signalGreen),
+                                            Icon(Icons.account_balance_outlined,
+                                                size: 16, color: c.textPrimary),
                                             const SizedBox(width: 10),
                                             Text(
                                               'House Vault (LP)',
