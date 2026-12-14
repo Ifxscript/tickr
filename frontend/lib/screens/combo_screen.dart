@@ -30,6 +30,7 @@ class _ComboScreenState extends State<ComboScreen> {
   double _stake = 0.1;
   bool _submitting = false;
   String? _error;
+  String? _focusedSymbol;
 
   static const _stakes = [0.05, 0.1, 0.25, 0.5];
 
@@ -39,9 +40,33 @@ class _ComboScreenState extends State<ComboScreen> {
     widget.store.syncCombosFromBackend();
   }
 
+  /// Counts how many total open markets exist for a given token symbol across all kinds/timeframes.
+  int _marketCountForSymbol(String symbol) {
+    final sym = symbol.toUpperCase();
+    int count = 0;
+    for (final m in widget.store.markets) {
+      if (m.secondsRemaining <= 8) continue;
+      if (m.symbol.toUpperCase() == sym ||
+          m.opponentSymbol?.toUpperCase() == sym) {
+        count++;
+      }
+    }
+    return count;
+  }
+
+  /// Returns all open markets for the currently focused token symbol in Combo mode.
+  List<MemecoinMarket> _marketsForSymbol(String symbol) {
+    final sym = symbol.toUpperCase();
+    return widget.store.markets.where((m) {
+      if (m.secondsRemaining <= 8) return false;
+      return m.symbol.toUpperCase() == sym ||
+          m.opponentSymbol?.toUpperCase() == sym;
+    }).toList();
+  }
+
   List<MemecoinMarket> _filteredMarkets() {
     final q = widget.searchQuery.trim().toLowerCase();
-    return widget.store.markets.where((m) {
+    final matched = widget.store.markets.where((m) {
       if (m.secondsRemaining <= 8) return false;
       if (q.isNotEmpty) {
         final match = m.symbol.toLowerCase().contains(q) ||
@@ -69,7 +94,20 @@ class _ComboScreenState extends State<ComboScreen> {
         default:
           return true;
       }
-    }).take(40).toList();
+    }).toList();
+
+    // Deduplicate by symbol on the main Combo list so each token gets one clean row
+    // (tapping the row opens all timeframes & prop markets for that token).
+    final seen = <String>{};
+    final deduped = <MemecoinMarket>[];
+    for (final m in matched) {
+      final key = m.symbol.toUpperCase();
+      if (seen.add(key)) {
+        deduped.add(m);
+        if (deduped.length >= 40) break;
+      }
+    }
+    return deduped;
   }
 
   Future<void> _submitCombo() async {
@@ -133,29 +171,31 @@ class _ComboScreenState extends State<ComboScreen> {
             final isDesktop = constraints.maxWidth >= 920;
             final pad = isDesktop ? 24.0 : 14.0;
 
-            final builderList = Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (!isDesktop) ...[
-                  Text(
-                    'Tap 2–6 odds to build a Combo',
-                    style: TextStyle(fontSize: 12.5, color: c.textTertiary),
-                  ),
-                  const SizedBox(height: 8),
-                ],
+            final builderList = _focusedSymbol != null
+                ? _buildTokenComboPropsView(c, _focusedSymbol!, slip)
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (!isDesktop) ...[
+                        Text(
+                          'Tap odds to add · Tap any coin for all timeframes & props',
+                          style: TextStyle(fontSize: 12.5, color: c.textTertiary),
+                        ),
+                        const SizedBox(height: 8),
+                      ],
 
-                if (markets.isEmpty)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 32),
-                    child: Text(
-                      'No open markets match this filter right now.',
-                      style: TextStyle(fontSize: 13.5, color: c.textSecondary),
-                    ),
-                  )
-                else
-                  ...markets.map((m) => _buildPickRow(c, m, slip)),
-              ],
-            );
+                      if (markets.isEmpty)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 32),
+                          child: Text(
+                            'No open markets match this filter right now.',
+                            style: TextStyle(fontSize: 13.5, color: c.textSecondary),
+                          ),
+                        )
+                      else
+                        ...markets.map((m) => _buildPickRow(c, m, slip)),
+                    ],
+                  );
 
             if (!isDesktop) {
               return SingleChildScrollView(
@@ -197,6 +237,258 @@ class _ComboScreenState extends State<ComboScreen> {
     );
   }
 
+  /// Dedicated Combo Token Markets View: shows all open markets & timeframes
+  /// for a single token (Up/Down 5m/15m, Top 10 24h/7d/30d, Battles, Targets, Flow, Volume)
+  /// so users can stack legs into their Combo Slip without ever opening a single-bet page.
+  Widget _buildTokenComboPropsView(
+    TailPulseColors c,
+    String symbol,
+    List<ComboSlipLeg> slip,
+  ) {
+    final all = _marketsForSymbol(symbol);
+    final lead = all.isNotEmpty ? all.first : null;
+    final pickedCount = slip.where((l) => l.symbol.toUpperCase() == symbol).length;
+
+    final groups = <String, List<MemecoinMarket>>{
+      'Up or Down': all.where((m) => m.kind == MarketKind.upDown).toList()
+        ..sort((a, b) => a.timeframe.durationSeconds.compareTo(b.timeframe.durationSeconds)),
+      'Top 10 Race': all.where((m) => m.kind == MarketKind.survival).toList()
+        ..sort((a, b) => a.timeframe.durationSeconds.compareTo(b.timeframe.durationSeconds)),
+      'Head-to-Head Battles': all.where((m) => m.kind == MarketKind.battle).toList(),
+      'Price Targets': all.where((m) => m.kind == MarketKind.target).toList(),
+      'DEX Swap Flow': all.where((m) => m.kind == MarketKind.buySell).toList(),
+      'Volume Surges': all.where((m) => m.kind == MarketKind.volume).toList(),
+    };
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // Back to All Combos + Token Header
+        Row(
+          children: [
+            InkWell(
+              onTap: () => setState(() => _focusedSymbol = null),
+              borderRadius: BorderRadius.circular(8),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 2),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.arrow_back_rounded, size: 17, color: c.textSecondary),
+                    const SizedBox(width: 5),
+                    Text(
+                      'All Combos',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: c.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const Spacer(),
+            if (pickedCount > 0)
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+                decoration: BoxDecoration(
+                  color: c.signalGreenTint,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Text(
+                  '$pickedCount leg${pickedCount > 1 ? 's' : ''} in slip',
+                  style: TailPulseTheme.mono(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: c.signalGreen,
+                  ),
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        if (lead != null)
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: c.card,
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: Row(
+              children: [
+                TokenAvatar(
+                  symbol: lead.symbol,
+                  imageUrl: lead.imageUrl,
+                  size: 38,
+                  circular: true,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '${lead.symbol} Combo Markets',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
+                          color: c.textPrimary,
+                          letterSpacing: -0.3,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        '${all.length} open options · tap any odds to add to slip',
+                        style: TextStyle(fontSize: 12, color: c.textTertiary),
+                      ),
+                    ],
+                  ),
+                ),
+                Text(
+                  formatPriceUsd(lead.currentPriceUsd),
+                  style: TailPulseTheme.mono(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    color: c.textPrimary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        const SizedBox(height: 14),
+        if (all.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 32),
+            child: Text(
+              'No open Combo markets for $symbol right now.',
+              style: TextStyle(fontSize: 13.5, color: c.textSecondary),
+            ),
+          )
+        else
+          for (final entry in groups.entries)
+            if (entry.value.isNotEmpty) ...[
+              Padding(
+                padding: const EdgeInsets.only(top: 6, bottom: 8),
+                child: Text(
+                  entry.key.toUpperCase(),
+                  style: TailPulseTheme.mono(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: c.textTertiary,
+                    letterSpacing: 0.6,
+                  ),
+                ),
+              ),
+              Container(
+                margin: const EdgeInsets.only(bottom: 12),
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                decoration: BoxDecoration(
+                  color: c.card,
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: Column(
+                  children: [
+                    for (int i = 0; i < entry.value.length; i++)
+                      _buildPropMarketRow(
+                        c,
+                        entry.value[i],
+                        slip,
+                        showDivider: i < entry.value.length - 1,
+                      ),
+                  ],
+                ),
+              ),
+            ],
+      ],
+    );
+  }
+
+  Widget _buildPropMarketRow(
+    TailPulseColors c,
+    MemecoinMarket m,
+    List<ComboSlipLeg> slip, {
+    required bool showDivider,
+  }) {
+    ComboSlipLeg? picked;
+    for (final l in slip) {
+      if (l.marketId == m.id) {
+        picked = l;
+        break;
+      }
+    }
+    final upPicked = picked?.direction == PredictionDirection.up;
+    final downPicked = picked?.direction == PredictionDirection.down;
+
+    final subtitle = m.kind == MarketKind.survival
+        ? (m.trendingRank > 0 && m.trendingRank <= 10
+            ? '#${m.trendingRank} · Stays Top 10 (${m.timeframe.label}) · ${formatCountdown(m.secondsRemaining)}'
+            : '#${m.trendingRank} · Breaks Top 10 (${m.timeframe.label}) · ${formatCountdown(m.secondsRemaining)}')
+        : '${m.timeframe.label} · ${formatCountdown(m.secondsRemaining)}';
+
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      decoration: showDivider
+          ? BoxDecoration(
+              border: Border(
+                bottom: BorderSide(color: c.border.withValues(alpha: 0.45)),
+              ),
+            )
+          : null,
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  m.kind == MarketKind.upDown
+                      ? '${m.symbol} Up or Down · ${m.timeframe.label}'
+                      : m.displayTitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w700,
+                    color: c.textPrimary,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  subtitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TailPulseTheme.mono(
+                    fontSize: 11,
+                    color: c.textTertiary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 10),
+          _OddsPickButton(
+            label: m.sideALabel,
+            odds: m.multiplierFor(PredictionDirection.up),
+            selected: upPicked,
+            isPrimarySide: true,
+            locked: m.isSideLocked(PredictionDirection.up),
+            onTap: () => _toggleLeg(m, PredictionDirection.up),
+          ),
+          const SizedBox(width: 6),
+          _OddsPickButton(
+            label: m.sideBLabel,
+            odds: m.multiplierFor(PredictionDirection.down),
+            selected: downPicked,
+            isPrimarySide: false,
+            locked: m.isSideLocked(PredictionDirection.down),
+            onTap: () => _toggleLeg(m, PredictionDirection.down),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildPickRow(
     TailPulseColors c,
     MemecoinMarket m,
@@ -211,6 +503,8 @@ class _ComboScreenState extends State<ComboScreen> {
     }
     final upPicked = picked?.direction == PredictionDirection.up;
     final downPicked = picked?.direction == PredictionDirection.down;
+    final totalForCoin = _marketCountForSymbol(m.symbol);
+    final extraCount = totalForCoin > 1 ? totalForCoin - 1 : 0;
 
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 12),
@@ -221,41 +515,72 @@ class _ComboScreenState extends State<ComboScreen> {
       ),
       child: Row(
         children: [
-          TokenAvatar(
-            symbol: m.symbol,
-            imageUrl: m.imageUrl,
-            size: 32,
-          ),
-          const SizedBox(width: 10),
+          // Tapping the coin info opens the dedicated Combo Token Markets view (never Single Bet page).
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  m.displayTitle,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w700,
-                    color: c.textPrimary,
-                  ),
+            child: InkWell(
+              onTap: () => setState(() => _focusedSymbol = m.symbol.toUpperCase()),
+              borderRadius: BorderRadius.circular(10),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 2),
+                child: Row(
+                  children: [
+                    TokenAvatar(
+                      symbol: m.symbol,
+                      imageUrl: m.imageUrl,
+                      size: 32,
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            m.displayTitle,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w700,
+                              color: c.textPrimary,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Row(
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  '${m.timeframe.label} · ${formatCountdown(m.secondsRemaining)} · ${formatPriceUsd(m.currentPriceUsd)}',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TailPulseTheme.mono(
+                                    fontSize: 11,
+                                    color: c.textTertiary,
+                                  ),
+                                ),
+                              ),
+                              if (extraCount > 0) ...[
+                                const SizedBox(width: 6),
+                                Text(
+                                  '+$extraCount ›',
+                                  style: TailPulseTheme.mono(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w700,
+                                    color: c.signalGreen,
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 2),
-                Text(
-                  '${m.timeframe.label} · ${formatCountdown(m.secondsRemaining)} · ${formatPriceUsd(m.currentPriceUsd)}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TailPulseTheme.mono(
-                    fontSize: 11,
-                    color: c.textTertiary,
-                  ),
-                ),
-              ],
+              ),
             ),
           ),
           const SizedBox(width: 10),
-          // Side A odds button
+          // Side A odds button (only toggles leg in Combo Slip)
           _OddsPickButton(
             label: m.sideALabel,
             odds: m.multiplierFor(PredictionDirection.up),
@@ -265,7 +590,7 @@ class _ComboScreenState extends State<ComboScreen> {
             onTap: () => _toggleLeg(m, PredictionDirection.up),
           ),
           const SizedBox(width: 6),
-          // Side B odds button
+          // Side B odds button (only toggles leg in Combo Slip)
           _OddsPickButton(
             label: m.sideBLabel,
             odds: m.multiplierFor(PredictionDirection.down),
