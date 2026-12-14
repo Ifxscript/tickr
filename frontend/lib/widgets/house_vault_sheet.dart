@@ -127,9 +127,7 @@ class _HouseVaultSheetState extends State<_HouseVaultSheet> {
 
     final card = Container(
       constraints: BoxConstraints(maxWidth: widget.isDialog ? 480 : 460),
-      margin: widget.isDialog
-          ? EdgeInsets.zero
-          : const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      margin: EdgeInsets.zero,
       padding: EdgeInsets.fromLTRB(
         widget.isDialog ? 24 : 20,
         widget.isDialog ? 22 : 16,
@@ -138,8 +136,10 @@ class _HouseVaultSheetState extends State<_HouseVaultSheet> {
       ),
       decoration: BoxDecoration(
         color: widget.isDialog ? c.card : c.canvas,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: c.border),
+        borderRadius: widget.isDialog
+            ? BorderRadius.circular(20)
+            : const BorderRadius.vertical(top: Radius.circular(24)),
+        border: widget.isDialog ? Border.all(color: c.border) : null,
         boxShadow: widget.isDialog
             ? [
                 BoxShadow(

@@ -535,9 +535,8 @@ Future<bool> showSignInModal(
       backgroundColor: context.tp.canvas,
       barrierColor: Colors.black.withValues(alpha: 0.78),
       showDragHandle: true,
-      shape: RoundedRectangleBorder(
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-        side: BorderSide(color: context.tp.border),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (ctx) => SafeArea(
         top: false,
@@ -769,9 +768,8 @@ Future<void> showHowItWorksSheet(
       backgroundColor: context.tp.canvas,
       barrierColor: Colors.black.withValues(alpha: 0.78),
       showDragHandle: true,
-      shape: RoundedRectangleBorder(
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-        side: BorderSide(color: context.tp.border),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (ctx) => SafeArea(
         top: false,
@@ -958,7 +956,7 @@ class _TermsOfUseContent extends StatelessWidget {
         borderRadius: isBottomSheet
             ? const BorderRadius.vertical(top: Radius.circular(22))
             : BorderRadius.circular(20),
-        border: Border.all(color: c.border),
+        border: isBottomSheet ? null : Border.all(color: c.border),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,

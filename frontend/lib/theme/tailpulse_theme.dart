@@ -264,9 +264,8 @@ class TailPulseTheme {
         surfaceTintColor: Colors.transparent,
         showDragHandle: true,
         dragHandleColor: c.border,
-        shape: RoundedRectangleBorder(
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
-          side: BorderSide(color: c.border),
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
         ),
       ),
     );

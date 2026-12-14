@@ -78,12 +78,11 @@ class _ComboSlipSheetState extends State<_ComboSlipSheet> {
           top: false,
           child: Container(
             constraints: const BoxConstraints(maxWidth: 480),
-            margin: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            margin: EdgeInsets.zero,
             padding: const EdgeInsets.fromLTRB(18, 14, 18, 18),
             decoration: BoxDecoration(
               color: c.canvas,
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: c.border),
+              borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
             ),
             child: Column(
               mainAxisSize: MainAxisSize.min,

@@ -329,9 +329,8 @@ Future<void> showCopyPredictorModal(
       backgroundColor: context.tp.canvas,
       barrierColor: Colors.black.withValues(alpha: 0.78),
       showDragHandle: true,
-      shape: RoundedRectangleBorder(
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-        side: BorderSide(color: context.tp.border),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (ctx) => SafeArea(
         top: false,
