@@ -532,7 +532,7 @@ Future<bool> showSignInModal(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      backgroundColor: context.tp.canvas,
+      backgroundColor: context.tp.card,
       barrierColor: Colors.black.withValues(alpha: 0.78),
       showDragHandle: true,
       shape: const RoundedRectangleBorder(
@@ -765,7 +765,7 @@ Future<void> showHowItWorksSheet(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      backgroundColor: context.tp.canvas,
+      backgroundColor: context.tp.card,
       barrierColor: Colors.black.withValues(alpha: 0.78),
       showDragHandle: true,
       shape: const RoundedRectangleBorder(
@@ -952,7 +952,7 @@ class _TermsOfUseContent extends StatelessWidget {
     final c = context.tp;
     return Container(
       decoration: BoxDecoration(
-        color: isBottomSheet ? c.canvas : c.card,
+        color: c.card,
         borderRadius: isBottomSheet
             ? const BorderRadius.vertical(top: Radius.circular(22))
             : BorderRadius.circular(20),
