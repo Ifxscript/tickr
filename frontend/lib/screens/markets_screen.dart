@@ -257,8 +257,8 @@ class MarketsScreen extends StatelessWidget {
                   gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                     crossAxisCount: crossAxisCount,
                     crossAxisSpacing: 12,
-                    mainAxisSpacing: 12,
-                    mainAxisExtent: 214,
+                    mainAxisSpacing: 10,
+                    mainAxisExtent: width < 820 ? 162 : 214,
                   ),
                   delegate: SliverChildBuilderDelegate(
                     (context, index) {
@@ -1074,14 +1074,16 @@ class _MarketTypeCardRouter extends StatelessWidget {
         child: InkWell(
           onTap: onOpenArena,
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+            padding: MediaQuery.sizeOf(context).width < 900
+                ? const EdgeInsets.fromLTRB(14, 10, 14, 10)
+                : const EdgeInsets.fromLTRB(16, 14, 16, 14),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 _buildBentoHeader(context),
-                const SizedBox(height: 12),
+                SizedBox(height: MediaQuery.sizeOf(context).width < 900 ? 6 : 12),
                 Expanded(child: body),
-                const SizedBox(height: 12),
+                SizedBox(height: MediaQuery.sizeOf(context).width < 900 ? 6 : 12),
                 _buildSegmentedPillControl(
                   context,
                   leftLabel: leftPillLabel,
@@ -1216,6 +1218,7 @@ class _MarketTypeCardRouter extends StatelessWidget {
   /// 1. UP / DOWN BENTO (Apple Stocks style): Giant price + delta left, clean floating sparkline right.
   Widget _buildUpDownBento(BuildContext context) {
     final c = context.tp;
+    final compact = MediaQuery.sizeOf(context).width < 900;
     final pctDelta = market.deltaPct;
     final isPositive = pctDelta >= 0;
     final deltaStr = '${isPositive ? '+' : ''}${pctDelta.toStringAsFixed(2)}%';
@@ -1228,23 +1231,24 @@ class _MarketTypeCardRouter extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisAlignment: MainAxisAlignment.center,
+            mainAxisSize: MainAxisSize.min,
             children: [
               Text(
                 formatPriceUsd(market.currentPriceUsd),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TailPulseTheme.mono(
-                  fontSize: 22,
+                  fontSize: compact ? 17.5 : 22,
                   fontWeight: FontWeight.w800,
                   color: c.textPrimary,
                   letterSpacing: -0.6,
                 ),
               ),
-              const SizedBox(height: 5),
+              SizedBox(height: compact ? 3 : 5),
               Row(
                 children: [
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                    padding: EdgeInsets.symmetric(horizontal: 6, vertical: compact ? 1 : 2),
                     decoration: BoxDecoration(
                       color: isPositive ? c.signalGreenTint : c.subtle,
                       borderRadius: BorderRadius.circular(999),
@@ -1253,7 +1257,7 @@ class _MarketTypeCardRouter extends StatelessWidget {
                       deltaStr,
                       maxLines: 1,
                       style: TailPulseTheme.mono(
-                        fontSize: 11,
+                        fontSize: compact ? 10 : 11,
                         fontWeight: FontWeight.w700,
                         color: isPositive ? c.signalGreen : c.textSecondary,
                       ),
@@ -1265,7 +1269,10 @@ class _MarketTypeCardRouter extends StatelessWidget {
                       '${market.totalPoolSol.toStringAsFixed(0)} SOL',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TailPulseTheme.mono(fontSize: 10.5, color: c.textTertiary),
+                      style: TailPulseTheme.mono(
+                        fontSize: compact ? 10 : 10.5,
+                        color: c.textTertiary,
+                      ),
                     ),
                   ),
                 ],
@@ -1277,7 +1284,7 @@ class _MarketTypeCardRouter extends StatelessWidget {
         Expanded(
           flex: 4,
           child: SizedBox(
-            height: 46,
+            height: compact ? 36 : 46,
             child: CustomPaint(
               painter: _MiniSparklinePainter(
                 points: market.priceHistory.map((s) => s.priceUsd).toList(growable: false),
@@ -1583,7 +1590,7 @@ class _MarketTypeCardRouter extends StatelessWidget {
     final downLocked = market.isSideLocked(PredictionDirection.down);
 
     return Container(
-      height: 40,
+      height: MediaQuery.sizeOf(context).width < 900 ? 34 : 40,
       padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(
         color: c.subtle,

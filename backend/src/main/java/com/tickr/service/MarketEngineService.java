@@ -140,7 +140,11 @@ public class MarketEngineService {
             m.sideBLabel = e.sideBLabel;
             m.settlementSource = e.settlementSource;
             m.roundId = e.roundId;
-            if (m.kind == MarketKind.UP_DOWN && !"5m".equals(e.timeframeLabel) && !"15m".equals(e.timeframeLabel)) {
+            if (m.kind == MarketKind.UP_DOWN
+                    && !"5m".equals(e.timeframeLabel)
+                    && !"15m".equals(e.timeframeLabel)
+                    && !"1h".equals(e.timeframeLabel)
+                    && !"24h".equals(e.timeframeLabel)) {
                 boolean use15m = "bonk".equals(m.id) || (Math.abs(m.id.hashCode()) % 2 == 1);
                 m.timeframeLabel = use15m ? "15m" : "5m";
                 m.durationSeconds = use15m ? 900 : 300;
@@ -524,6 +528,22 @@ public class MarketEngineService {
         for (int i = 0; i < tokens.size() && upDownAdded < 14; i++) {
             TokenMarketSnapshot t = tokens.get(i);
             String slug = t.symbol().toLowerCase();
+            // Always ensure 1h and 24h (1 Day) Up/Down markets exist for the Combo builder.
+            String id1h = "live-ud1h-" + slug;
+            if (!markets.containsKey(id1h)) {
+                int rem1h = 1200 + rng.nextInt(2100);
+                addLiveMarket(id1h, t, null, MarketKind.UP_DOWN,
+                        t.symbol() + " Up or Down", "Up", "Down",
+                        "CoinGecko Onchain TWAP", "1h", 3600, 120, 0, 0, rem1h, nowMs);
+            }
+            String id24h = "live-ud24h-" + slug;
+            if (!markets.containsKey(id24h)) {
+                int rem24h = 28_800 + rng.nextInt(50_400);
+                addLiveMarket(id24h, t, null, MarketKind.UP_DOWN,
+                        t.symbol() + " Up or Down", "Up", "Down",
+                        "CoinGecko Onchain TWAP", "24h", 86_400, 300, 0, 0, rem24h, nowMs);
+            }
+
             String id = "live-ud-" + slug;
             if (markets.containsKey(id) || markets.containsKey(slug)) {
                 upDownAdded++;
@@ -1308,6 +1328,11 @@ public class MarketEngineService {
             }
             if (m.secondsRemaining <= 5) {
                 throw new IllegalArgumentException(m.symbol + " is locking for settlement — pick another market.");
+            }
+            if (m.kind == MarketKind.UP_DOWN && m.durationSeconds < 3600) {
+                throw new IllegalArgumentException(
+                        m.symbol + " " + m.timeframeLabel + " is Singles only — use 1h or 24h Up/Down for Combos."
+                );
             }
             if (OddsEngine.isSideLocked(m, lr.direction())) {
                 throw new IllegalArgumentException(

@@ -40,12 +40,21 @@ class _ComboScreenState extends State<ComboScreen> {
     widget.store.syncCombosFromBackend();
   }
 
-  /// Counts how many total open markets exist for a given token symbol across all kinds/timeframes.
+  /// Combo builder only allows 1h / 24h Up/Down legs (5m/15m are Singles-only).
+  bool _isComboEligible(MemecoinMarket m) {
+    if (m.secondsRemaining <= 8) return false;
+    if (m.kind == MarketKind.upDown && m.timeframe.durationSeconds < 3600) {
+      return false;
+    }
+    return true;
+  }
+
+  /// Counts how many total open Combo-eligible markets exist for a given token symbol.
   int _marketCountForSymbol(String symbol) {
     final sym = symbol.toUpperCase();
     int count = 0;
     for (final m in widget.store.markets) {
-      if (m.secondsRemaining <= 8) continue;
+      if (!_isComboEligible(m)) continue;
       if (m.symbol.toUpperCase() == sym ||
           m.opponentSymbol?.toUpperCase() == sym) {
         count++;
@@ -54,11 +63,11 @@ class _ComboScreenState extends State<ComboScreen> {
     return count;
   }
 
-  /// Returns all open markets for the currently focused token symbol in Combo mode.
+  /// Returns all open Combo-eligible markets for the currently focused token symbol.
   List<MemecoinMarket> _marketsForSymbol(String symbol) {
     final sym = symbol.toUpperCase();
     return widget.store.markets.where((m) {
-      if (m.secondsRemaining <= 8) return false;
+      if (!_isComboEligible(m)) return false;
       return m.symbol.toUpperCase() == sym ||
           m.opponentSymbol?.toUpperCase() == sym;
     }).toList();
@@ -67,7 +76,7 @@ class _ComboScreenState extends State<ComboScreen> {
   List<MemecoinMarket> _filteredMarkets() {
     final q = widget.searchQuery.trim().toLowerCase();
     final matched = widget.store.markets.where((m) {
-      if (m.secondsRemaining <= 8) return false;
+      if (!_isComboEligible(m)) return false;
       if (q.isNotEmpty) {
         final match = m.symbol.toLowerCase().contains(q) ||
             m.name.toLowerCase().contains(q) ||

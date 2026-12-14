@@ -48,7 +48,9 @@ List<FeaturedComboPreset> buildFeaturedCombos(List<MemecoinMarket> markets) {
     );
   }
 
-  final upDowns = open.where((m) => m.kind == MarketKind.upDown).toList();
+  final upDowns = open
+      .where((m) => m.kind == MarketKind.upDown && m.timeframe.durationSeconds >= 3600)
+      .toList();
   final battles = open.where((m) => m.kind == MarketKind.battle).toList();
   final flows = open.where((m) => m.kind == MarketKind.buySell).toList();
   final targets = open.where((m) => m.kind == MarketKind.target).toList();
@@ -239,7 +241,7 @@ class _HomeCombinedHeroCarouselState extends State<HomeCombinedHeroCarousel> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SizedBox(
-          height: 218,
+          height: 164,
           child: PageView.builder(
             controller: _pageController,
             padEnds: false,
@@ -1187,10 +1189,10 @@ class _HomeCombinedHeroCarouselState extends State<HomeCombinedHeroCarousel> {
     final onGreen = isDark ? Colors.black : Colors.white;
 
     return Container(
-      padding: const EdgeInsets.fromLTRB(16, 15, 16, 14),
+      padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
       decoration: BoxDecoration(
         color: c.card,
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(18),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
