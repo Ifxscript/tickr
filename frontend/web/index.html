@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <base href="$FLUTTER_BASE_HREF">
+
+  <meta charset="UTF-8">
+  <meta content="IE=Edge" http-equiv="X-UA-Compatible">
+  <meta name="description" content="tickr — Solana Memecoin Prediction Market powered by CoinGecko API.">
+  <meta name="theme-color" content="#000000">
+
+  <!-- iOS meta tags & icons -->
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <meta name="apple-mobile-web-app-title" content="tickr">
+  <link rel="apple-touch-icon" href="icons/Icon-192.png">
+
+  <link rel="icon" type="image/png" href="favicon.png"/>
+  <title>tickr.</title>
+  <link rel="manifest" href="manifest.json">
+
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background-color: #000000;
+      overflow: hidden;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", "Segoe UI", Roboto, sans-serif;
+    }
+
+    #tickr-splash {
+      position: fixed;
+      inset: 0;
+      z-index: 9999;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background-color: #000000;
+      transition: opacity 280ms ease-out;
+    }
+
+    #tickr-splash.fade-out {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .tickr-lockup {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      animation: tickrPulse 1.8s ease-in-out infinite;
+    }
+
+    .tickr-wordmark {
+      font-size: 32px;
+      font-weight: 700;
+      letter-spacing: -0.9px;
+      color: #F5F5F7;
+      line-height: 1;
+    }
+
+    .tickr-dot {
+      color: #16C784;
+    }
+
+    .tickr-bar-track {
+      margin-top: 26px;
+      width: 120px;
+      height: 2.5px;
+      border-radius: 999px;
+      background-color: #1C1C1E;
+      overflow: hidden;
+      position: relative;
+    }
+
+    .tickr-bar-fill {
+      position: absolute;
+      inset: 0;
+      width: 45%;
+      border-radius: 999px;
+      background-color: #16C784;
+      animation: tickrSlide 1.15s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+    }
+
+    @keyframes tickrSlide {
+      0% { transform: translateX(-110%); }
+      100% { transform: translateX(250%); }
+    }
+
+    @keyframes tickrPulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.82; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .tickr-lockup, .tickr-bar-fill { animation: none; }
+      .tickr-bar-fill { width: 100%; }
+    }
+  </style>
+</head>
+<body>
+  <div id="tickr-splash" aria-label="Loading tickr">
+    <div class="tickr-lockup">
+      <svg width="40" height="40" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <!-- Side faces (white) -->
+        <path d="M12 28 L50 48 L88 28 L88 72 L50 92 L12 72 Z" fill="#F5F5F7"/>
+        <!-- Top face (Signal Green) -->
+        <path d="M50 8 L88 28 L50 48 L12 28 Z" fill="#16C784"/>
+        <!-- Seams (black) -->
+        <path d="M12 28 L50 48 L88 28 M50 48 L50 92 M31 18 L69 38" stroke="#000000" stroke-width="7.5" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <span class="tickr-wordmark">tickr<span class="tickr-dot">.</span></span>
+    </div>
+    <div class="tickr-bar-track">
+      <div class="tickr-bar-fill"></div>
+    </div>
+  </div>
+
+  <script src="https://unpkg.com/@solana/web3.js@1.95.8/lib/index.iife.min.js" defer></script>
+  <script>
+    window._tickrPrivyReady = new Promise(function (resolve) {
+      window._resolveTickrPrivy = resolve;
+    });
+    window.tickrPrivy = {
+      sendEmailCode: async function (email) {
+        var client = await window._tickrPrivyReady;
+        if (!client) {
+          return JSON.stringify({ ok: false, error: 'Privy SDK failed to load. Check internet connection.' });
+        }
+        try {
+          await client.auth.email.sendCode(email);
+          return JSON.stringify({ ok: true });
+        } catch (err) {
+          return JSON.stringify({
+            ok: false,
+            error: (err && err.message) ? err.message : 'Failed to send Privy email code.'
+          });
+        }
+      },
+      verifyEmailCode: async function (email, code) {
+        var client = await window._tickrPrivyReady;
+        if (!client) {
+          return JSON.stringify({ ok: false, error: 'Privy SDK failed to load. Check internet connection.' });
+        }
+        try {
+          var session = await client.auth.email.loginWithCode(email, code);
+          var uid = (session && session.user && session.user.id) ? session.user.id : '';
+          return JSON.stringify({ ok: true, userId: uid, email: email });
+        } catch (err) {
+          return JSON.stringify({
+            ok: false,
+            error: (err && err.message) ? err.message : 'Invalid or expired 6-digit code.'
+          });
+        }
+      },
+      startGoogleOAuth: async function () {
+        var client = await window._tickrPrivyReady;
+        if (!client) {
+          return JSON.stringify({ ok: false, error: 'Privy SDK failed to load.' });
+        }
+        try {
+          var redirectUri = window.location.origin + '/';
+          var res = await client.auth.oauth.generateURL('google', redirectUri);
+          if (res && res.url) {
+            window.location.href = res.url;
+            return JSON.stringify({ ok: true, redirecting: true });
+          }
+          return JSON.stringify({ ok: false, error: 'Privy did not return a Google OAuth URL. Ensure Google is enabled in Privy Authentication.' });
+        } catch (err) {
+          return JSON.stringify({
+            ok: false,
+            error: (err && err.message) ? err.message : 'Google OAuth failed. Enable Google in Privy Dashboard -> Authentication.'
+          });
+        }
+      },
+      consumeGoogleOAuthCallback: async function () {
+        var params = new URLSearchParams(window.location.search);
+        var code = params.get('privy_oauth_code');
+        var state = params.get('privy_oauth_state');
+        var provider = params.get('privy_oauth_provider') || 'google';
+        if (!code || !state) {
+          return JSON.stringify({ ok: false, none: true });
+        }
+        var client = await window._tickrPrivyReady;
+        if (!client) {
+          return JSON.stringify({ ok: false, error: 'Privy SDK failed to load.' });
+        }
+        try {
+          var session = await client.auth.oauth.loginWithCode(code, state, provider);
+          window.history.replaceState({}, document.title, window.location.pathname);
+          var user = session && session.user ? session.user : null;
+          var email = '';
+          var name = '';
+          if (user && Array.isArray(user.linked_accounts)) {
+            for (var i = 0; i < user.linked_accounts.length; i++) {
+              var acc = user.linked_accounts[i];
+              if (acc.email && !email) email = acc.email;
+              if (acc.name && !name) name = acc.name;
+            }
+          }
+          return JSON.stringify({
+            ok: true,
+            userId: user ? (user.id || '') : '',
+            email: email,
+            name: name
+          });
+        } catch (err) {
+          window.history.replaceState({}, document.title, window.location.pathname);
+          return JSON.stringify({
+            ok: false,
+            error: (err && err.message) ? err.message : 'Google OAuth verification failed.'
+          });
+        }
+      }
+    };
+  </script>
+  <script type="module">
+    import Privy, { LocalStorage } from 'https://esm.sh/@privy-io/js-sdk-core@0.82.2';
+    try {
+      const client = new Privy({
+        appId: 'cmxkwaegx013e0hl4250eiu9q',
+        clientId: 'client-WY6gdbejr7Eyga4kReqNSwAPGzLntERF3fENYSgDwW8xW',
+        storage: new LocalStorage(),
+      });
+      window._resolveTickrPrivy(client);
+    } catch (e) {
+      console.error('Privy SDK init error:', e);
+      window._resolveTickrPrivy(null);
+    }
+  </script>
+  <script>
+    window.tickrSolana = {
+      _getProvider: function () {
+        if (window.phantom && window.phantom.solana && window.phantom.solana.isPhantom) {
+          return { provider: window.phantom.solana, name: 'Phantom' };
+        }
+        if (window.solflare && window.solflare.isSolflare) {
+          return { provider: window.solflare, name: 'Solflare' };
+        }
+        if (window.backpack && window.backpack.solana) {
+          return { provider: window.backpack.solana, name: 'Backpack' };
+        }
+        if (window.solana) {
+          return { provider: window.solana, name: window.solana.isPhantom ? 'Phantom' : 'Solana Wallet' };
+        }
+        return null;
+      },
+
+      hasProvider: function () {
+        return this._getProvider() !== null;
+      },
+
+      connect: async function () {
+        var found = this._getProvider();
+        if (!found) {
+          return JSON.stringify({
+            ok: false,
+            error: 'No Solana browser wallet detected. Install Phantom or Solflare (set to Devnet) or use Instant Embedded Devnet Wallet.'
+          });
+        }
+        try {
+          var resp = await found.provider.connect();
+          var pubkey = (resp && resp.publicKey) ? resp.publicKey.toString() : found.provider.publicKey.toString();
+          // Mandatory Sign-In With Solana (SIWS) signature proof
+          var signedProof = false;
+          if (typeof found.provider.signMessage === 'function') {
+            var msg = new TextEncoder().encode(
+              'Sign in to tickr. (Solana Devnet)\nWallet: ' + pubkey + '\nTimestamp: ' + new Date().toISOString()
+            );
+            await found.provider.signMessage(msg, 'utf8');
+            signedProof = true;
+          }
+          return JSON.stringify({
+            ok: true,
+            address: pubkey,
+            providerName: found.name,
+            signedProof: signedProof
+          });
+        } catch (err) {
+          return JSON.stringify({
+            ok: false,
+            error: (err && err.message) ? err.message : 'Wallet connection cancelled.'
+          });
+        }
+      },
+
+      sendBetTx: async function (vaultAddress, stakeSol) {
+        var found = this._getProvider();
+        if (!found || !found.provider.publicKey) {
+          return JSON.stringify({ ok: false, error: 'Wallet not connected.' });
+        }
+        if (!window.solanaWeb3) {
+          return JSON.stringify({ ok: false, error: 'Solana Web3 SDK still loading.' });
+        }
+        try {
+          var web3 = window.solanaWeb3;
+          var conn = new web3.Connection('https://api.devnet.solana.com', 'confirmed');
+          var fromPubkey = found.provider.publicKey;
+          var toPubkey = new web3.PublicKey(vaultAddress);
+          var lamports = Math.round(Number(stakeSol) * web3.LAMPORTS_PER_SOL);
+          var tx = new web3.Transaction().add(
+            web3.SystemProgram.transfer({
+              fromPubkey: fromPubkey,
+              toPubkey: toPubkey,
+              lamports: lamports
+            })
+          );
+          tx.feePayer = fromPubkey;
+          var latest = await conn.getLatestBlockhash('confirmed');
+          tx.recentBlockhash = latest.blockhash;
+
+          var sig;
+          if (typeof found.provider.signAndSendTransaction === 'function') {
+            var res = await found.provider.signAndSendTransaction(tx);
+            sig = (typeof res === 'string') ? res : res.signature;
+          } else {
+            var signed = await found.provider.signTransaction(tx);
+            sig = await conn.sendRawTransaction(signed.serialize());
+          }
+          return JSON.stringify({ ok: true, signature: sig });
+        } catch (err) {
+          return JSON.stringify({
+            ok: false,
+            error: (err && err.message) ? err.message : 'Devnet transaction rejected.'
+          });
+        }
+      },
+
+      openUrl: function (url) {
+        window.open(url, '_blank', 'noopener,noreferrer');
+      }
+    };
+
+    window.addEventListener('flutter-first-frame', function () {
+      var splash = document.getElementById('tickr-splash');
+      if (splash) {
+        splash.classList.add('fade-out');
+        setTimeout(function () { splash.remove(); }, 300);
+      }
+    });
+  </script>
+  <script src="flutter_bootstrap.js" async></script>
+</body>
+</html>

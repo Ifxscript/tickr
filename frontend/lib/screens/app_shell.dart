@@ -1,0 +1,1084 @@
+import 'package:flutter/material.dart';
+import 'package:shadcn_ui/shadcn_ui.dart';
+import '../models/market_models.dart';
+import '../services/solana_web_bridge.dart';
+import '../state/tailpulse_store.dart';
+import '../theme/tailpulse_theme.dart';
+import '../widgets/combo_slip_sheet.dart';
+import '../widgets/house_vault_sheet.dart';
+import '../widgets/onboarding_sheets.dart';
+import '../widgets/shared_components.dart';
+import 'arena_screen.dart';
+import 'bets_history_screen.dart';
+import 'combo_screen.dart';
+import 'leaderboard_screen.dart';
+import 'markets_screen.dart';
+import 'profile_screen.dart';
+import 'trader_profile_screen.dart';
+
+class AppShell extends StatefulWidget {
+  const AppShell({super.key, required this.store});
+
+  final TailPulseStore store;
+
+  @override
+  State<AppShell> createState() => _AppShellState();
+}
+
+class _AppShellState extends State<AppShell> {
+  int _selectedIndex = 0;
+  String _searchQuery = '';
+  String _selectedCategory = 'All';
+  String? _activeMarketId;
+  LeaderboardEntry? _activeTrader;
+
+  static const _categories = [
+    'All',
+    'Live',
+    'Up/Down',
+    'Battles',
+    'Flow',
+    'Targets',
+    'Long Tail',
+    'Volume',
+    'Verified',
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    _restoreRouteFromHash();
+  }
+
+  void _restoreRouteFromHash() {
+    String raw = SolanaWebBridge.getRouteHash().trim();
+    if (raw.isEmpty) {
+      final saved = SolanaWebBridge.getStorage('tickr_return_route')?.trim() ?? '';
+      if (saved.isNotEmpty) {
+        SolanaWebBridge.removeStorage('tickr_return_route');
+        raw = saved;
+        SolanaWebBridge.setRouteHash(raw);
+      }
+    }
+    if (raw.isEmpty) return;
+    final clean = raw.startsWith('#/')
+        ? raw.substring(2)
+        : (raw.startsWith('#') ? raw.substring(1) : raw);
+    final parts = clean.split('/').where((s) => s.isNotEmpty).toList();
+    if (parts.isEmpty) return;
+
+    switch (parts[0]) {
+      case 'home':
+        _selectedIndex = 0;
+        _selectedCategory = 'All';
+        break;
+      case 'singles':
+        _selectedIndex = 1;
+        if (parts.length > 1) {
+          final cat = Uri.decodeComponent(parts[1]);
+          if (_categories.contains(cat)) _selectedCategory = cat;
+        }
+        break;
+      case 'combo':
+        _selectedIndex = 2;
+        if (parts.length > 1) {
+          final cat = Uri.decodeComponent(parts[1]);
+          if (_categories.contains(cat)) _selectedCategory = cat;
+        }
+        break;
+      case 'bets':
+        _selectedIndex = 3;
+        break;
+      case 'rank':
+        _selectedIndex = 4;
+        break;
+      case 'profile':
+        _selectedIndex = 5;
+        break;
+      case 'market':
+        if (parts.length > 1) {
+          _selectedIndex = 1;
+          _activeMarketId = Uri.decodeComponent(parts[1]);
+        }
+        break;
+    }
+  }
+
+  void _syncRouteHash() {
+    if (_activeMarketId != null) {
+      SolanaWebBridge.setRouteHash('#/market/${Uri.encodeComponent(_activeMarketId!)}');
+      return;
+    }
+    switch (_selectedIndex) {
+      case 0:
+        SolanaWebBridge.setRouteHash('#/home');
+        break;
+      case 1:
+        SolanaWebBridge.setRouteHash(
+          _selectedCategory == 'All'
+              ? '#/singles'
+              : '#/singles/${Uri.encodeComponent(_selectedCategory)}',
+        );
+        break;
+      case 2:
+        SolanaWebBridge.setRouteHash(
+          _selectedCategory == 'All'
+              ? '#/combo'
+              : '#/combo/${Uri.encodeComponent(_selectedCategory)}',
+        );
+        break;
+      case 3:
+        SolanaWebBridge.setRouteHash('#/bets');
+        break;
+      case 4:
+        SolanaWebBridge.setRouteHash('#/rank');
+        break;
+      case 5:
+        SolanaWebBridge.setRouteHash('#/profile');
+        break;
+    }
+  }
+
+  void _selectTab(int index) {
+    setState(() {
+      _selectedIndex = index;
+      _activeMarketId = null;
+      _activeTrader = null;
+      if (index == 0) {
+        _selectedCategory = 'All';
+        _searchQuery = '';
+      }
+    });
+    _syncRouteHash();
+  }
+
+  void _openMarketArena(String marketId) {
+    setState(() {
+      _activeMarketId = marketId;
+      _activeTrader = null;
+    });
+    _syncRouteHash();
+  }
+
+  void _openTraderProfile(LeaderboardEntry trader) {
+    setState(() {
+      _activeTrader = trader;
+      _activeMarketId = null;
+    });
+  }
+
+  void _onSearchChanged(String value) {
+    setState(() {
+      _searchQuery = value;
+      if (value.isNotEmpty) {
+        _selectedIndex = 0;
+        _activeMarketId = null;
+        _activeTrader = null;
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.tp;
+
+    return AnimatedBuilder(
+      animation: widget.store,
+      builder: (context, _) {
+        final pages = [
+          // 0: Dedicated Home combining Hero Slideshow + Hot Combos + Live Singles
+          MarketsScreen(
+            store: widget.store,
+            searchQuery: _searchQuery,
+            selectedFilter: _selectedCategory,
+            isHomeMode: true,
+            onResetFilters: () => setState(() {
+              _searchQuery = '';
+              _selectedCategory = 'All';
+            }),
+            onOpenMarket: _openMarketArena,
+            onOpenComboTab: () => _selectTab(2),
+            onOpenSinglesTab: () => _selectTab(1),
+          ),
+          // 1: Dedicated Singles Grid
+          MarketsScreen(
+            store: widget.store,
+            searchQuery: _searchQuery,
+            selectedFilter: _selectedCategory,
+            isHomeMode: false,
+            onResetFilters: () => setState(() {
+              _searchQuery = '';
+              _selectedCategory = 'All';
+            }),
+            onOpenMarket: _openMarketArena,
+          ),
+          // 2: Dedicated Combo Builder
+          ComboScreen(
+            store: widget.store,
+            searchQuery: _searchQuery,
+            selectedCategory: _selectedCategory,
+          ),
+          // 3: Bets & History
+          BetsHistoryScreen(
+            store: widget.store,
+            onOpenMarket: _openMarketArena,
+          ),
+          // 4: Rank / Leaderboard
+          LeaderboardScreen(
+            store: widget.store,
+            onOpenTrader: _openTraderProfile,
+          ),
+          // 5: My Profile
+          ProfileScreen(store: widget.store),
+        ];
+
+        final bool onCategoryTab =
+            (_selectedIndex == 0 || _selectedIndex == 1 || _selectedIndex == 2) &&
+                _activeMarketId == null &&
+                _activeTrader == null;
+
+        final Widget activeBody;
+        if (_activeMarketId != null) {
+          activeBody = ArenaScreen(
+            key: ValueKey(_activeMarketId),
+            store: widget.store,
+            marketId: _activeMarketId!,
+            embedded: true,
+            onBack: () {
+              setState(() => _activeMarketId = null);
+              _syncRouteHash();
+            },
+            onSelectMarket: _openMarketArena,
+          );
+        } else if (_activeTrader != null) {
+          activeBody = TraderProfileScreen(
+            key: ValueKey(_activeTrader!.handle),
+            store: widget.store,
+            predictor: _activeTrader!,
+            embedded: true,
+            onBack: () => setState(() => _activeTrader = null),
+          );
+        } else {
+          activeBody = pages[_selectedIndex];
+        }
+
+        return LayoutBuilder(
+          builder: (context, constraints) {
+            final isDesktop = constraints.maxWidth >= 980;
+            final isMobile = constraints.maxWidth < 820;
+
+            return Scaffold(
+              body: SafeArea(
+                child: Column(
+                  children: [
+                    // Tier 1: Polymarket-style Main Header Bar.
+                    Container(
+                      color: c.canvas,
+                      padding: EdgeInsets.symmetric(
+                        horizontal: isDesktop ? 24 : 14,
+                        vertical: 10,
+                      ),
+                      child: Center(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 1320),
+                          child: Row(
+                            children: [
+                              // Brand Logo + Wordmark.
+                              InkWell(
+                                onTap: () => _selectTab(0),
+                                borderRadius: BorderRadius.circular(8),
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 2),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      const TickrLogo(size: 26),
+                                      const SizedBox(width: 8),
+                                      Text.rich(
+                                        TextSpan(
+                                          style: TextStyle(
+                                            fontSize: 19,
+                                            fontWeight: FontWeight.w700,
+                                            color: c.textPrimary,
+                                            letterSpacing: -0.5,
+                                          ),
+                                          children: [
+                                            const TextSpan(text: 'tickr'),
+                                            TextSpan(
+                                              text: '.',
+                                              style: TextStyle(color: c.signalGreen),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      const SizedBox(width: 7),
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 6,
+                                          vertical: 2,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: c.signalGreenTint,
+                                          borderRadius: BorderRadius.circular(5),
+                                        ),
+                                        child: Text(
+                                          'DEVNET',
+                                          style: TailPulseTheme.mono(
+                                            fontSize: 9,
+                                            fontWeight: FontWeight.w800,
+                                            color: c.signalGreen,
+                                            letterSpacing: 0.4,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+
+                              // Desktop Top Nav links (like "Predict | Perps").
+                              if (!isMobile) ...[
+                                Container(
+                                  height: 18,
+                                  width: 1,
+                                  margin: const EdgeInsets.symmetric(horizontal: 10),
+                                  color: c.border,
+                                ),
+                                _HeaderNavLink(
+                                  label: 'Home',
+                                  selected: _selectedIndex == 0 &&
+                                      _activeMarketId == null &&
+                                      _activeTrader == null,
+                                  onTap: () => _selectTab(0),
+                                ),
+                                const SizedBox(width: 10),
+                                _HeaderNavLink(
+                                  label: 'Singles',
+                                  selected: (_selectedIndex == 1 && _activeTrader == null) ||
+                                      _activeMarketId != null,
+                                  onTap: () => _selectTab(1),
+                                ),
+                                const SizedBox(width: 10),
+                                _HeaderNavLink(
+                                  label: widget.store.comboSlip.isNotEmpty
+                                      ? 'Combo (${widget.store.comboSlip.length})'
+                                      : 'Combo',
+                                  selected: _selectedIndex == 2 &&
+                                      _activeMarketId == null &&
+                                      _activeTrader == null,
+                                  onTap: () => _selectTab(2),
+                                ),
+                                const SizedBox(width: 10),
+                                _HeaderNavLink(
+                                  label: widget.store.activeBets.isNotEmpty
+                                      ? 'Bets (${widget.store.activeBets.length})'
+                                      : 'Bets',
+                                  selected: _selectedIndex == 3 &&
+                                      _activeMarketId == null &&
+                                      _activeTrader == null,
+                                  onTap: () => _selectTab(3),
+                                ),
+                                const SizedBox(width: 10),
+                                _HeaderNavLink(
+                                  label: 'Rank',
+                                  selected: (_selectedIndex == 4 && _activeMarketId == null) ||
+                                      _activeTrader != null,
+                                  onTap: () => _selectTab(4),
+                                ),
+                              ],
+
+                              // Center Search Bar (Desktop / Tablet).
+                              if (isDesktop) ...[
+                                const SizedBox(width: 24),
+                                Expanded(
+                                  child: Center(
+                                    child: ConstrainedBox(
+                                      constraints: const BoxConstraints(maxWidth: 420),
+                                      child: _HeaderSearchField(
+                                        onChanged: _onSearchChanged,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 20),
+                              ] else
+                                const Spacer(),
+
+                              // Right Actions: Vault (LP) + ⓘ How it works (desktop only) + Auth / Avatar.
+                              if (isDesktop) ...[
+                                TextButton.icon(
+                                  onPressed: () => showHouseVaultSheet(
+                                    context,
+                                    store: widget.store,
+                                  ),
+                                  icon: Icon(
+                                    LucideIcons.vault,
+                                    size: 15,
+                                    color: c.signalGreen,
+                                  ),
+                                  label: Text(
+                                    'Vault',
+                                    style: TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w600,
+                                      color: c.textPrimary,
+                                    ),
+                                  ),
+                                  style: TextButton.styleFrom(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 8,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 2),
+                                TextButton.icon(
+                                  onPressed: () => showHowItWorksSheet(
+                                    context,
+                                    isSignedIn: widget.store.isSignedIn,
+                                    onStartPlaying: () => showSignInModal(
+                                      context,
+                                      store: widget.store,
+                                    ),
+                                  ),
+                                  icon: Icon(
+                                    Icons.info_outline,
+                                    size: 16,
+                                    color: c.textSecondary,
+                                  ),
+                                  label: Text(
+                                    'How it works',
+                                    style: TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w600,
+                                      color: c.textPrimary,
+                                    ),
+                                  ),
+                                  style: TextButton.styleFrom(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 8,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                              ],
+
+                              if (widget.store.isSignedIn) ...[
+                                if (!isMobile) ...[
+                                  BalancePill(
+                                    balanceSol: widget.store.balanceSol,
+                                    isDevnet: widget.store.isDevnetLinked,
+                                    onTap: () => _selectTab(5),
+                                  ),
+                                  const SizedBox(width: 8),
+                                ],
+                                PopupMenuButton<String>(
+                                  tooltip: '${widget.store.handle} · Account menu',
+                                  position: PopupMenuPosition.under,
+                                  offset: const Offset(0, 8),
+                                  elevation: 12,
+                                  color: c.card,
+                                  surfaceTintColor: Colors.transparent,
+                                  padding: EdgeInsets.zero,
+                                  menuPadding: const EdgeInsets.symmetric(vertical: 6),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(14),
+                                    side: BorderSide(color: c.border),
+                                  ),
+                                  onSelected: (action) {
+                                    switch (action) {
+                                      case 'profile':
+                                        _selectTab(5);
+                                        break;
+                                      case 'vault':
+                                        showHouseVaultSheet(
+                                          context,
+                                          store: widget.store,
+                                        );
+                                        break;
+                                      case 'faucet':
+                                        widget.store.requestDevnetAirdrop(amountSol: 2.0);
+                                        break;
+                                      case 'how':
+                                        showHowItWorksSheet(
+                                          context,
+                                          isSignedIn: true,
+                                        );
+                                        break;
+                                      case 'signout':
+                                        widget.store.signOut();
+                                        if (_selectedIndex == 5) {
+                                          setState(() => _selectedIndex = 0);
+                                        }
+                                        break;
+                                    }
+                                  },
+                                  itemBuilder: (ctx) {
+                                    final isDark =
+                                        Theme.of(ctx).brightness == Brightness.dark;
+                                    final signOutRed = isDark
+                                        ? const Color(0xFFEF4444)
+                                        : const Color(0xFFDC2626);
+                                    return [
+                                      PopupMenuItem<String>(
+                                        enabled: false,
+                                        height: 52,
+                                        child: Column(
+                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          mainAxisAlignment: MainAxisAlignment.center,
+                                          children: [
+                                            Text(
+                                              widget.store.handle,
+                                              style: TextStyle(
+                                                fontSize: 13.5,
+                                                fontWeight: FontWeight.w700,
+                                                color: c.textPrimary,
+                                              ),
+                                            ),
+                                            const SizedBox(height: 2),
+                                            Text(
+                                              '${widget.store.balanceSol.toStringAsFixed(2)} SOL · ${widget.store.shortWalletAddress}',
+                                              style: TailPulseTheme.mono(
+                                                fontSize: 11,
+                                                color: c.signalGreen,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      PopupMenuItem(
+                                        value: 'profile',
+                                        height: 42,
+                                        child: Row(
+                                          children: [
+                                            Icon(LucideIcons.user,
+                                                size: 16, color: c.textSecondary),
+                                            const SizedBox(width: 10),
+                                            Text(
+                                              'Profile',
+                                              style: TextStyle(
+                                                fontSize: 13.5,
+                                                fontWeight: FontWeight.w500,
+                                                color: c.textPrimary,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      PopupMenuItem(
+                                        value: 'vault',
+                                        height: 42,
+                                        child: Row(
+                                          children: [
+                                            Icon(LucideIcons.vault,
+                                                size: 16, color: c.signalGreen),
+                                            const SizedBox(width: 10),
+                                            Text(
+                                              'House Vault (LP)',
+                                              style: TextStyle(
+                                                fontSize: 13.5,
+                                                fontWeight: FontWeight.w500,
+                                                color: c.textPrimary,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      PopupMenuItem(
+                                        value: 'faucet',
+                                        height: 42,
+                                        child: Row(
+                                          children: [
+                                            Icon(LucideIcons.zap,
+                                                size: 16, color: c.signalGreen),
+                                            const SizedBox(width: 10),
+                                            Text(
+                                              'Request Faucet SOL',
+                                              style: TextStyle(
+                                                fontSize: 13.5,
+                                                fontWeight: FontWeight.w500,
+                                                color: c.textPrimary,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      PopupMenuItem(
+                                        value: 'how',
+                                        height: 42,
+                                        child: Row(
+                                          children: [
+                                            Icon(LucideIcons.info,
+                                                size: 16, color: c.textSecondary),
+                                            const SizedBox(width: 10),
+                                            Text(
+                                              'How it works',
+                                              style: TextStyle(
+                                                fontSize: 13.5,
+                                                fontWeight: FontWeight.w500,
+                                                color: c.textPrimary,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      PopupMenuItem(
+                                        value: 'signout',
+                                        height: 42,
+                                        child: Row(
+                                          children: [
+                                            Icon(LucideIcons.logOut,
+                                                size: 16, color: signOutRed),
+                                            const SizedBox(width: 10),
+                                            Text(
+                                              'Sign out',
+                                              style: TextStyle(
+                                                fontSize: 13.5,
+                                                fontWeight: FontWeight.w600,
+                                                color: signOutRed,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ];
+                                  },
+                                  child: Container(
+                                    decoration: BoxDecoration(
+                                      borderRadius: BorderRadius.circular(12),
+                                      border: _selectedIndex == 3
+                                          ? Border.all(
+                                              color: c.signalGreen,
+                                              width: 1.5,
+                                            )
+                                          : null,
+                                    ),
+                                    child: SolanaIdenticon(
+                                      seed: widget.store.connectedWallet ?? 'tailpulse',
+                                      size: 38,
+                                      borderRadius: 10,
+                                      padding: 5,
+                                    ),
+                                  ),
+                                ),
+                              ] else ...[
+                                if (isDesktop) ...[
+                                  OutlinedButton(
+                                    onPressed: () => showSignInModal(
+                                      context,
+                                      store: widget.store,
+                                      actionContext: 'Log in to tickr',
+                                    ),
+                                    style: OutlinedButton.styleFrom(
+                                      foregroundColor: c.textPrimary,
+                                      side: BorderSide(color: c.border),
+                                      minimumSize: const Size(44, 38),
+                                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(10),
+                                      ),
+                                    ),
+                                    child: const Text(
+                                      'Log in',
+                                      style: TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                ],
+                                FilledButton(
+                                  onPressed: () => showSignInModal(
+                                    context,
+                                    store: widget.store,
+                                  ),
+                                  style: FilledButton.styleFrom(
+                                    backgroundColor: c.signalGreen,
+                                    foregroundColor: c.onSignalGreen,
+                                    minimumSize: const Size(44, 38),
+                                    padding: const EdgeInsets.symmetric(horizontal: 15),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(10),
+                                    ),
+                                  ),
+                                  child: const Text(
+                                    'Sign up',
+                                    style: TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                                // Clean two-bar menu button when logged out.
+                                const SizedBox(width: 4),
+                                PopupMenuButton<String>(
+                                  tooltip: 'Menu',
+                                  position: PopupMenuPosition.under,
+                                  offset: const Offset(0, 8),
+                                  elevation: 12,
+                                  color: c.card,
+                                  surfaceTintColor: Colors.transparent,
+                                  menuPadding: const EdgeInsets.symmetric(vertical: 6),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(14),
+                                    side: BorderSide(color: c.border),
+                                  ),
+                                  icon: Icon(
+                                    Icons.drag_handle_rounded,
+                                    color: c.textSecondary,
+                                    size: 22,
+                                  ),
+                                  onSelected: (action) {
+                                    if (action == 'how') {
+                                      showHowItWorksSheet(
+                                        context,
+                                        isSignedIn: false,
+                                        onStartPlaying: () => showSignInModal(
+                                          context,
+                                          store: widget.store,
+                                        ),
+                                      );
+                                    } else if (action == 'signup') {
+                                      showSignInModal(context, store: widget.store);
+                                    }
+                                  },
+                                  itemBuilder: (_) => [
+                                    PopupMenuItem(
+                                      value: 'how',
+                                      height: 42,
+                                      child: Row(
+                                        children: [
+                                          Icon(LucideIcons.info,
+                                              size: 16, color: c.textSecondary),
+                                          const SizedBox(width: 10),
+                                          Text(
+                                            'How it works',
+                                            style: TextStyle(
+                                              fontSize: 13.5,
+                                              fontWeight: FontWeight.w500,
+                                              color: c.textPrimary,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    PopupMenuItem(
+                                      value: 'signup',
+                                      height: 42,
+                                      child: Row(
+                                        children: [
+                                          Icon(LucideIcons.wallet,
+                                              size: 16, color: c.signalGreen),
+                                          const SizedBox(width: 10),
+                                          Text(
+                                            'Sign in · Devnet SOL',
+                                            style: TextStyle(
+                                              fontSize: 13.5,
+                                              fontWeight: FontWeight.w500,
+                                              color: c.textPrimary,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+
+                    // Mobile/Narrow Search Bar (always visible on narrow screens).
+                    if (!isDesktop)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(14, 0, 14, 8),
+                        child: _HeaderSearchField(onChanged: _onSearchChanged),
+                      ),
+
+                    // Tier 2: Horizontal Category Strip (always present across every page).
+                    Container(
+                      width: double.infinity,
+                      decoration: BoxDecoration(
+                        color: c.canvas,
+                        border: Border(bottom: BorderSide(color: c.border)),
+                      ),
+                      padding: EdgeInsets.symmetric(
+                        horizontal: isDesktop ? 24 : 14,
+                      ),
+                      child: Center(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 1320),
+                          child: SizedBox(
+                            height: 40,
+                            child: ListView.separated(
+                              scrollDirection: Axis.horizontal,
+                              itemCount: _categories.length,
+                              separatorBuilder: (_, index) {
+                                if (index == 1) {
+                                  return Container(
+                                    width: 1,
+                                    height: 14,
+                                    margin: const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                      vertical: 13,
+                                    ),
+                                    color: c.border,
+                                  );
+                                }
+                                return const SizedBox(width: 18);
+                              },
+                              itemBuilder: (context, index) {
+                                final label = _categories[index];
+                                final selected =
+                                    onCategoryTab && _selectedCategory == label;
+                                final isLive = label == 'Live';
+                                return InkWell(
+                                  onTap: () {
+                                    setState(() {
+                                      _selectedCategory = label;
+                                      if (_selectedIndex == 2) {
+                                        // Stay in Combo when filtering inside Combo tab.
+                                      } else if (label != 'All') {
+                                        // Switch from Home (or Bets/Rank/Profile) to Singles when picking a category.
+                                        _selectedIndex = 1;
+                                      } else if (_selectedIndex > 2) {
+                                        _selectedIndex = 0;
+                                      }
+                                      _activeMarketId = null;
+                                      _activeTrader = null;
+                                    });
+                                    _syncRouteHash();
+                                  },
+                                  borderRadius: BorderRadius.circular(6),
+                                  child: Container(
+                                    alignment: Alignment.center,
+                                    padding: const EdgeInsets.symmetric(horizontal: 2),
+                                    decoration: BoxDecoration(
+                                      border: Border(
+                                        bottom: BorderSide(
+                                          color: selected
+                                              ? c.textPrimary
+                                              : Colors.transparent,
+                                          width: 2,
+                                        ),
+                                      ),
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        if (isLive) ...[
+                                          Container(
+                                            width: 6,
+                                            height: 6,
+                                            decoration: BoxDecoration(
+                                              shape: BoxShape.circle,
+                                              color: c.signalGreen,
+                                            ),
+                                          ),
+                                          const SizedBox(width: 6),
+                                        ],
+                                        Text(
+                                          label,
+                                          style: TextStyle(
+                                            fontSize: 13,
+                                            fontWeight: selected
+                                                ? FontWeight.w700
+                                                : FontWeight.w500,
+                                            color: selected
+                                                ? c.textPrimary
+                                                : c.textSecondary,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                );
+                              },
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+
+                    // Main Content Body.
+                    Expanded(
+                      child: Center(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 1320),
+                          child: activeBody,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              floatingActionButton: (widget.store.comboSlip.isEmpty ||
+                      (isDesktop && _selectedIndex == 2 && _activeMarketId == null))
+                  ? null
+                  : FloatingActionButton.extended(
+                      onPressed: () => showComboSlipSheet(context, store: widget.store),
+                      backgroundColor: c.signalGreen,
+                      foregroundColor: c.onSignalGreen,
+                      elevation: 4,
+                      icon: Icon(LucideIcons.layers, size: 16, color: c.onSignalGreen),
+                      label: Text(
+                        'Combo (${widget.store.comboSlip.length}) · ${widget.store.comboSlipTotalOdds.toStringAsFixed(2)}x',
+                        style: TailPulseTheme.mono(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w800,
+                          color: c.onSignalGreen,
+                        ),
+                      ),
+                    ),
+              bottomNavigationBar: isMobile
+                  ? Container(
+                      decoration: BoxDecoration(
+                        border: Border(top: BorderSide(color: c.border)),
+                      ),
+                      child: NavigationBar(
+                        selectedIndex: _selectedIndex > 4 ? 0 : _selectedIndex,
+                        onDestinationSelected: _selectTab,
+                        destinations: [
+                          const NavigationDestination(
+                            icon: Icon(LucideIcons.house),
+                            selectedIcon: Icon(LucideIcons.house),
+                            label: 'Home',
+                          ),
+                          const NavigationDestination(
+                            icon: Icon(Icons.show_chart_outlined),
+                            selectedIcon: Icon(Icons.show_chart),
+                            label: 'Singles',
+                          ),
+                          NavigationDestination(
+                            icon: Badge(
+                              isLabelVisible: widget.store.comboSlip.isNotEmpty,
+                              backgroundColor: c.signalGreen,
+                              textColor: c.onSignalGreen,
+                              label: Text('${widget.store.comboSlip.length}'),
+                              child: const Icon(LucideIcons.layers),
+                            ),
+                            selectedIcon: const Icon(LucideIcons.layers),
+                            label: 'Combo',
+                          ),
+                          NavigationDestination(
+                            icon: Badge(
+                              isLabelVisible: widget.store.activeBets.isNotEmpty,
+                              backgroundColor: c.signalGreen,
+                              textColor: c.onSignalGreen,
+                              label: Text('${widget.store.activeBets.length}'),
+                              child: const Icon(Icons.receipt_long_outlined),
+                            ),
+                            selectedIcon: const Icon(Icons.receipt_long),
+                            label: 'Bets',
+                          ),
+                          const NavigationDestination(
+                            icon: Icon(Icons.leaderboard_outlined),
+                            selectedIcon: Icon(Icons.leaderboard),
+                            label: 'Rank',
+                          ),
+                        ],
+                      ),
+                    )
+                  : null,
+            );
+          },
+        );
+      },
+    );
+  }
+}
+
+class _HeaderNavLink extends StatelessWidget {
+  const _HeaderNavLink({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.tp;
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(6),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 14,
+            fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+            color: selected ? c.textPrimary : c.textSecondary,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _HeaderSearchField extends StatelessWidget {
+  const _HeaderSearchField({required this.onChanged});
+
+  final ValueChanged<String> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.tp;
+    return SizedBox(
+      height: 40,
+      child: TextField(
+        onChanged: onChanged,
+        style: TextStyle(fontSize: 14, color: c.textPrimary),
+        decoration: InputDecoration(
+          hintText: 'Search Solana memecoins...',
+          hintStyle: TextStyle(fontSize: 14, color: c.textTertiary),
+          prefixIcon: Icon(Icons.search, color: c.textSecondary, size: 18),
+          suffixIcon: Padding(
+            padding: const EdgeInsets.all(8),
+            child: Container(
+              width: 22,
+              height: 22,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: c.subtle,
+                borderRadius: BorderRadius.circular(5),
+                border: Border.all(color: c.border),
+              ),
+              child: Text(
+                '/',
+                style: TailPulseTheme.mono(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                  color: c.textSecondary,
+                ),
+              ),
+            ),
+          ),
+          filled: true,
+          fillColor: c.card,
+          contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 0),
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(10),
+            borderSide: BorderSide(color: c.border),
+          ),
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(10),
+            borderSide: BorderSide(color: c.border),
+          ),
+          focusedBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(10),
+            borderSide: BorderSide(color: c.textPrimary),
+          ),
+        ),
+      ),
+    );
+  }
+}

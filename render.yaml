@@ -1,0 +1,26 @@
+services:
+  - type: web
+    name: tickr-backend
+    runtime: docker
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    plan: free
+    envVars:
+      - key: COINGECKO_API_KEY
+        sync: false
+      - key: COINGECKO_BASE_URL
+        value: https://pro-api.coingecko.com/api/v3
+      - key: COINGECKO_HEADER_NAME
+        value: x-cg-pro-api-key
+      - key: PRIVY_APP_ID
+        sync: false
+      - key: PRIVY_APP_SECRET
+        sync: false
+      - key: SOLANA_DEVNET_RPC_URL
+        value: https://api.devnet.solana.com
+      - key: DATABASE_URL
+        sync: false
+      - key: DB_USERNAME
+        sync: false
+      - key: DB_PASSWORD
+        sync: false

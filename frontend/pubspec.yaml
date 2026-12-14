@@ -1,0 +1,21 @@
+name: tailpulse
+description: TailPulse — Solana Memecoin Prediction Market powered by CoinGecko Onchain API.
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: '>=3.4.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  http: ^1.2.2
+  shadcn_ui: ^0.59.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^4.0.0
+
+flutter:
+  uses-material-design: true

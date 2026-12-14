@@ -1,0 +1,25 @@
+# Secrets & local env (NEVER commit .env!)
+.env
+*.env.local
+
+# Local tools & embedded DB files
+.tools/
+backend/data/
+*.mv.db
+*.trace.db
+
+# Java / Maven
+backend/target/
+*.class
+*.jar
+
+# Flutter / Dart
+frontend/build/
+frontend/.dart_tool/
+frontend/.flutter-plugins
+frontend/.flutter-plugins-dependencies
+
+# macOS / IDEs
+.DS_Store
+.idea/
+*.iml
