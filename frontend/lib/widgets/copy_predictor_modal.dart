@@ -326,7 +326,7 @@ Future<void> showCopyPredictorModal(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      backgroundColor: context.tp.card,
+      backgroundColor: context.tp.canvas,
       barrierColor: Colors.black.withValues(alpha: 0.78),
       showDragHandle: true,
       shape: RoundedRectangleBorder(

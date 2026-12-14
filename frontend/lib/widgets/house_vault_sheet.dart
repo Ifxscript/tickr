@@ -137,7 +137,7 @@ class _HouseVaultSheetState extends State<_HouseVaultSheet> {
         widget.isDialog ? 24 : 20,
       ),
       decoration: BoxDecoration(
-        color: c.card,
+        color: widget.isDialog ? c.card : c.canvas,
         borderRadius: BorderRadius.circular(20),
         border: Border.all(color: c.border),
         boxShadow: widget.isDialog

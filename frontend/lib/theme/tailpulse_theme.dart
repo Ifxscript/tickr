@@ -260,7 +260,7 @@ class TailPulseTheme {
         ),
       ),
       bottomSheetTheme: BottomSheetThemeData(
-        backgroundColor: c.card,
+        backgroundColor: c.canvas,
         surfaceTintColor: Colors.transparent,
         showDragHandle: true,
         dragHandleColor: c.border,
