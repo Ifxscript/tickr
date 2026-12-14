@@ -42,6 +42,7 @@ class _ArenaScreenState extends State<ArenaScreen> {
   bool _modalOpen = false;
   String _relatedFilter = 'All';
   bool _holdersOnly = false;
+  bool _showStickyHeader = false;
   final TextEditingController _commentController = TextEditingController();
 
   static const _oneTapStakes = [0.1, 0.5, 1.0];
@@ -561,35 +562,129 @@ class _ArenaScreenState extends State<ArenaScreen> {
               );
             }
 
-            // Mobile layout: Scrollable Chart + Rules + Related, One-Tap Buy pinned at bottom.
+            // Mobile layout: Sticky market title on scroll + Scrollable Chart + Rules + Related, Bet Panel pinned at bottom.
             return Column(
               children: [
+                ClipRect(
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 200),
+                    curve: Curves.easeOutCubic,
+                    height: _showStickyHeader ? 46 : 0,
+                    child: OverflowBox(
+                      alignment: Alignment.bottomCenter,
+                      minHeight: 46,
+                      maxHeight: 46,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                        decoration: BoxDecoration(
+                          color: c.canvas,
+                          border: Border(bottom: BorderSide(color: c.border)),
+                        ),
+                        child: Row(
+                          children: [
+                            if (widget.embedded) ...[
+                              InkWell(
+                                onTap: widget.onBack ?? () => Navigator.of(context).maybePop(),
+                                borderRadius: BorderRadius.circular(8),
+                                child: Padding(
+                                  padding: const EdgeInsets.only(right: 8, top: 4, bottom: 4),
+                                  child: Icon(
+                                    Icons.arrow_back_rounded,
+                                    size: 18,
+                                    color: c.textSecondary,
+                                  ),
+                                ),
+                              ),
+                            ],
+                            TokenAvatar(
+                              symbol: market.symbol,
+                              imageUrl: market.imageUrl,
+                              size: 22,
+                              circular: true,
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                '${market.displayTitle} ${market.timeframe.label}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w800,
+                                  color: c.textPrimary,
+                                  letterSpacing: -0.2,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Text(
+                              formatPriceUsd(market.currentPriceUsd),
+                              style: TailPulseTheme.mono(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                color: isUp ? c.signalGreen : c.textPrimary,
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                              decoration: BoxDecoration(
+                                color: c.subtle,
+                                borderRadius: BorderRadius.circular(999),
+                                border: Border.all(color: c.border),
+                              ),
+                              child: Text(
+                                formatCountdown(market.secondsRemaining),
+                                style: TailPulseTheme.mono(
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: c.textSecondary,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
                 Expanded(
-                  child: SingleChildScrollView(
-                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 20),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        if (widget.embedded) ...[
-                          _buildBackRow(context),
-                          const SizedBox(height: 10),
+                  child: NotificationListener<ScrollNotification>(
+                    onNotification: (n) {
+                      if (n.metrics.axis == Axis.vertical) {
+                        final shouldShow = n.metrics.pixels > 96;
+                        if (shouldShow != _showStickyHeader) {
+                          setState(() => _showStickyHeader = shouldShow);
+                        }
+                      }
+                      return false; // Let notification bubble to AppShell for auto-hide header/nav
+                    },
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.fromLTRB(16, 14, 16, 20),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          if (widget.embedded) ...[
+                            _buildBackRow(context),
+                            const SizedBox(height: 10),
+                          ],
+                          _buildMarketHeader(context, market, isUp),
+                          const SizedBox(height: 14),
+                          LiveTwapChart(market: market, height: 215),
+                          const SizedBox(height: 12),
+                          _buildRoundTimelineStrip(context, market),
+                          const SizedBox(height: 14),
+                          _buildPoolBarCard(context, market),
+                          const SizedBox(height: 16),
+                          _buildTokenFundamentalsCard(context, market),
+                          const SizedBox(height: 16),
+                          _buildRulesAndSource(context, market),
+                          const SizedBox(height: 18),
+                          _buildHoldersChatSection(context, market),
+                          const SizedBox(height: 18),
+                          _buildRelatedMarkets(context, market),
                         ],
-                        _buildMarketHeader(context, market, isUp),
-                        const SizedBox(height: 14),
-                        LiveTwapChart(market: market, height: 215),
-                        const SizedBox(height: 12),
-                        _buildRoundTimelineStrip(context, market),
-                        const SizedBox(height: 14),
-                        _buildPoolBarCard(context, market),
-                        const SizedBox(height: 16),
-                        _buildTokenFundamentalsCard(context, market),
-                        const SizedBox(height: 16),
-                        _buildRulesAndSource(context, market),
-                        const SizedBox(height: 18),
-                        _buildHoldersChatSection(context, market),
-                        const SizedBox(height: 18),
-                        _buildRelatedMarkets(context, market),
-                      ],
+                      ),
                     ),
                   ),
                 ),
@@ -1033,7 +1128,7 @@ class _ArenaScreenState extends State<ArenaScreen> {
           ),
           const SizedBox(height: 8),
           Text(
-            'Pool ${market.totalPoolSol.toStringAsFixed(1)} SOL · 2% platform fee on settled pool',
+            'Fixed odds locked on confirmation · Paid by House Vault',
             style: TailPulseTheme.mono(fontSize: 12, color: c.textTertiary),
           ),
         ],

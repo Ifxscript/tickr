@@ -821,11 +821,23 @@ class _AppShellState extends State<AppShell> {
                       ),
                     ),
 
-                    // Mobile/Narrow Search Bar (always visible on narrow screens).
+                    // Mobile/Narrow Search Bar (auto-hides on mobile scroll down, reveals on scroll up).
                     if (!isDesktop)
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(14, 0, 14, 8),
-                        child: _HeaderSearchField(onChanged: _onSearchChanged),
+                      ClipRect(
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 220),
+                          curve: Curves.easeOutCubic,
+                          height: (!isMobile || _showMobileNav) ? 48 : 0,
+                          child: OverflowBox(
+                            alignment: Alignment.bottomCenter,
+                            minHeight: 48,
+                            maxHeight: 48,
+                            child: Padding(
+                              padding: const EdgeInsets.fromLTRB(14, 0, 14, 8),
+                              child: _HeaderSearchField(onChanged: _onSearchChanged),
+                            ),
+                          ),
+                        ),
                       ),
 
                     // Tier 2: Horizontal Category Strip (auto-hides on mobile scroll down, reveals on scroll up).
