@@ -83,20 +83,30 @@ class MarketsScreen extends StatelessWidget {
       }
     }).toList();
 
-    if (selectedFilter == 'All' && searchQuery.trim().isEmpty) {
-      int survivalCount = 0;
-      filtered.removeWhere((m) {
-        if (m.kind == MarketKind.survival) {
-          survivalCount++;
-          return survivalCount > 4;
-        }
-        return false;
-      });
-    } else if (selectedFilter == 'Top 10') {
+    if (selectedFilter == 'Top 10') {
       filtered.sort((a, b) {
         final ra = a.trendingRank > 0 ? a.trendingRank : 999;
         final rb = b.trendingRank > 0 ? b.trendingRank : 999;
         return ra.compareTo(rb);
+      });
+    } else if (searchQuery.trim().isEmpty) {
+      // Strictly deduplicate so no token or battle matchup ever repeats across All, Live, Up/Down, Battles, Flow, Targets, Volume, or Verified.
+      final seenKeys = <String>{};
+      int survivalCount = 0;
+      filtered.removeWhere((m) {
+        if (selectedFilter == 'All' && m.kind == MarketKind.survival) {
+          survivalCount++;
+          if (survivalCount > 4) return true;
+        }
+        String key;
+        if (m.kind == MarketKind.battle && m.opponentSymbol != null) {
+          final a = m.symbol.trim().toUpperCase();
+          final b = m.opponentSymbol!.trim().toUpperCase();
+          key = a.compareTo(b) <= 0 ? 'BATTLE:$a:$b' : 'BATTLE:$b:$a';
+        } else {
+          key = m.symbol.trim().toUpperCase();
+        }
+        return !seenKeys.add(key);
       });
     }
 

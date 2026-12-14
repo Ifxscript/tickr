@@ -185,6 +185,18 @@ class MemecoinMarket {
         return true;
       }
     }
+    if (kind == MarketKind.target &&
+        direction == PredictionDirection.up &&
+        targetPriceUsd > 0 &&
+        currentPriceUsd >= targetPriceUsd) {
+      return true;
+    }
+    if (kind == MarketKind.volume &&
+        direction == PredictionDirection.up &&
+        volumeTargetUsd > 0 &&
+        volume1hUsd >= volumeTargetUsd) {
+      return true;
+    }
     return multiplierFor(direction) <= lockedSideMaxOdds;
   }
 
