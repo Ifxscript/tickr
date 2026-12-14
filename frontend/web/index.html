@@ -337,6 +337,8 @@
         try {
           document.documentElement.style.backgroundColor = hex;
           document.body.style.backgroundColor = hex;
+          var tint = document.getElementById('tickr-safari-bottom-tint');
+          if (tint) tint.style.backgroundColor = hex;
           var meta = document.querySelector('meta[name="theme-color"]');
           if (meta) meta.setAttribute('content', hex);
         } catch (_) {}
@@ -351,6 +353,7 @@
       }
     });
   </script>
+  <div id="tickr-safari-bottom-tint" style="position:fixed;left:0;right:0;bottom:0;height:3px;background-color:#000000;pointer-events:none;z-index:2147483647;"></div>
   <script src="flutter_bootstrap.js" async></script>
 </body>
 </html>
