@@ -595,7 +595,7 @@ class _ArenaScreenState extends State<ArenaScreen> {
                 ),
                 Container(
                   decoration: BoxDecoration(
-                    color: c.card,
+                    color: c.canvas,
                     border: Border(top: BorderSide(color: c.border)),
                   ),
                   padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),

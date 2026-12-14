@@ -828,22 +828,31 @@ class _AppShellState extends State<AppShell> {
                         child: _HeaderSearchField(onChanged: _onSearchChanged),
                       ),
 
-                    // Tier 2: Horizontal Category Strip (always present across every page).
-                    Container(
-                      width: double.infinity,
-                      decoration: BoxDecoration(
-                        color: c.canvas,
-                        border: Border(bottom: BorderSide(color: c.border)),
-                      ),
-                      padding: EdgeInsets.symmetric(
-                        horizontal: isDesktop ? 24 : 14,
-                      ),
-                      child: Center(
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 1320),
-                          child: SizedBox(
-                            height: 40,
-                            child: ListView.separated(
+                    // Tier 2: Horizontal Category Strip (auto-hides on mobile scroll down, reveals on scroll up).
+                    ClipRect(
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 220),
+                        curve: Curves.easeOutCubic,
+                        height: (!isMobile || _showMobileNav) ? 41 : 0,
+                        child: OverflowBox(
+                          alignment: Alignment.bottomCenter,
+                          minHeight: 41,
+                          maxHeight: 41,
+                          child: Container(
+                            width: double.infinity,
+                            decoration: BoxDecoration(
+                              color: c.canvas,
+                              border: Border(bottom: BorderSide(color: c.border)),
+                            ),
+                            padding: EdgeInsets.symmetric(
+                              horizontal: isDesktop ? 24 : 14,
+                            ),
+                            child: Center(
+                              child: ConstrainedBox(
+                                constraints: const BoxConstraints(maxWidth: 1320),
+                                child: SizedBox(
+                                  height: 40,
+                                  child: ListView.separated(
                               scrollDirection: Axis.horizontal,
                               itemCount: _categories.length,
                               separatorBuilder: (_, index) {
@@ -927,6 +936,9 @@ class _AppShellState extends State<AppShell> {
                                   ),
                                 );
                               },
+                                  ),
+                                ),
+                              ),
                             ),
                           ),
                         ),
