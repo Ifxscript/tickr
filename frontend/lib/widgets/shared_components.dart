@@ -5,6 +5,22 @@ import '../services/solana_web_bridge.dart';
 import '../theme/tailpulse_theme.dart';
 import 'onboarding_sheets.dart';
 
+/// Syncs iOS Safari's bottom safe-area / Liquid Glass chrome background to the
+/// modal sheet surface color (#121212 dark / #F5F5F5 light) while a mobile
+/// slide-up sheet is open, then restores the canvas color (#000000 / #FFFFFF).
+Future<T?> withMobileSheetChrome<T>(
+  BuildContext context,
+  Future<T?> Function() openSheet,
+) async {
+  final isDark = Theme.of(context).brightness == Brightness.dark;
+  SolanaWebBridge.setChromeBg(isDark ? '#121212' : '#F5F5F5');
+  try {
+    return await openSheet();
+  } finally {
+    SolanaWebBridge.setChromeBg(isDark ? '#000000' : '#FFFFFF');
+  }
+}
+
 /// Crisp isometric cube vector logo for tickr (Signal Green top face, primary side faces, crisp seams).
 class TickrLogo extends StatelessWidget {
   const TickrLogo({
@@ -753,10 +769,12 @@ class CoinGeckoAttributionFooter extends StatelessWidget {
 }
 
 void showSafetyGuardrailsSheet(BuildContext context, MemecoinMarket market) {
-  showModalBottomSheet<void>(
-    context: context,
-    isScrollControlled: true,
-    builder: (ctx) {
+  withMobileSheetChrome<void>(
+    context,
+    () => showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) {
       final c = ctx.tp;
       final verified = market.tier == LiquidityTier.verified;
       return SafeArea(
@@ -832,6 +850,7 @@ void showSafetyGuardrailsSheet(BuildContext context, MemecoinMarket market) {
         ),
       );
     },
+    ),
   );
 }
 

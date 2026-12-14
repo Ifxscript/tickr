@@ -528,20 +528,23 @@ Future<bool> showSignInModal(
 
   final bool? result;
   if (isCompact) {
-    result = await showModalBottomSheet<bool>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      backgroundColor: context.tp.card,
-      barrierColor: Colors.black.withValues(alpha: 0.78),
-      showDragHandle: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (ctx) => SafeArea(
-        top: false,
-        child: StatefulBuilder(
-          builder: (ctx, setModalState) => buildContent(ctx, setModalState, isSheet: true),
+    result = await withMobileSheetChrome<bool>(
+      context,
+      () => showModalBottomSheet<bool>(
+        context: context,
+        isScrollControlled: true,
+        useSafeArea: true,
+        backgroundColor: context.tp.card,
+        barrierColor: Colors.black.withValues(alpha: 0.78),
+        showDragHandle: true,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        ),
+        builder: (ctx) => SafeArea(
+          top: false,
+          child: StatefulBuilder(
+            builder: (ctx, setModalState) => buildContent(ctx, setModalState, isSheet: true),
+          ),
         ),
       ),
     );
@@ -761,19 +764,22 @@ Future<void> showHowItWorksSheet(
   }
 
   if (isCompact) {
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      backgroundColor: context.tp.card,
-      barrierColor: Colors.black.withValues(alpha: 0.78),
-      showDragHandle: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (ctx) => SafeArea(
-        top: false,
-        child: buildBody(ctx, isSheet: true),
+    await withMobileSheetChrome<void>(
+      context,
+      () => showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        useSafeArea: true,
+        backgroundColor: context.tp.card,
+        barrierColor: Colors.black.withValues(alpha: 0.78),
+        showDragHandle: true,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        ),
+        builder: (ctx) => SafeArea(
+          top: false,
+          child: buildBody(ctx, isSheet: true),
+        ),
       ),
     );
   } else {
@@ -909,14 +915,17 @@ class _StepCard extends StatelessWidget {
 Future<void> showTermsOfUseSheet(BuildContext context) async {
   final isMobile = MediaQuery.sizeOf(context).width < 600;
   if (isMobile) {
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) => _TermsOfUseContent(
-        isBottomSheet: true,
-        onClose: () => Navigator.of(ctx).pop(),
+    await withMobileSheetChrome<void>(
+      context,
+      () => showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        useSafeArea: true,
+        backgroundColor: Colors.transparent,
+        builder: (ctx) => _TermsOfUseContent(
+          isBottomSheet: true,
+          onClose: () => Navigator.of(ctx).pop(),
+        ),
       ),
     );
     return;

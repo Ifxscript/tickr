@@ -86,4 +86,6 @@ class SolanaWebBridge {
   static void setStorage(String key, String value) => impl.setStorageImpl(key, value);
 
   static void removeStorage(String key) => impl.removeStorageImpl(key);
+
+  static void setChromeBg(String hexColor) => impl.setChromeBgImpl(hexColor);
 }

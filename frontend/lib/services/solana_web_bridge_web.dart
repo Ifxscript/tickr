@@ -14,6 +14,9 @@ external JSPromise<JSString> _jsSendBetTx(JSString vaultAddress, JSNumber stakeS
 @JS('tickrSolana.openUrl')
 external void _jsOpenUrl(JSString url);
 
+@JS('tickrSolana.setBottomChromeColor')
+external void _jsSetBottomChromeColor(JSString hex);
+
 @JS('tickrPrivy.sendEmailCode')
 external JSPromise<JSString> _jsSendEmailCode(JSString email);
 
@@ -186,5 +189,11 @@ void setStorageImpl(String key, String value) {
 void removeStorageImpl(String key) {
   try {
     _jsStorageRemove(key.toJS);
+  } catch (_) {}
+}
+
+void setChromeBgImpl(String hexColor) {
+  try {
+    _jsSetBottomChromeColor(hexColor.toJS);
   } catch (_) {}
 }

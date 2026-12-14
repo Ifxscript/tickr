@@ -4,16 +4,20 @@ import '../models/market_models.dart';
 import '../state/tailpulse_store.dart';
 import '../theme/tailpulse_theme.dart';
 import 'onboarding_sheets.dart';
+import 'shared_components.dart';
 
 Future<void> showComboSlipSheet(
   BuildContext context, {
   required TailPulseStore store,
 }) {
-  return showModalBottomSheet<void>(
-    context: context,
-    isScrollControlled: true,
-    backgroundColor: Colors.transparent,
-    builder: (_) => _ComboSlipSheet(store: store),
+  return withMobileSheetChrome<void>(
+    context,
+    () => showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => _ComboSlipSheet(store: store),
+    ),
   );
 }
 

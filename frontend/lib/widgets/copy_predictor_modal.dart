@@ -322,20 +322,23 @@ Future<void> showCopyPredictorModal(
   }
 
   if (isCompact) {
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      backgroundColor: context.tp.card,
-      barrierColor: Colors.black.withValues(alpha: 0.78),
-      showDragHandle: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (ctx) => SafeArea(
-        top: false,
-        child: StatefulBuilder(
-          builder: (ctx, setModalState) => buildContent(ctx, setModalState, isSheet: true),
+    await withMobileSheetChrome<void>(
+      context,
+      () => showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        useSafeArea: true,
+        backgroundColor: context.tp.card,
+        barrierColor: Colors.black.withValues(alpha: 0.78),
+        showDragHandle: true,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        ),
+        builder: (ctx) => SafeArea(
+          top: false,
+          child: StatefulBuilder(
+            builder: (ctx, setModalState) => buildContent(ctx, setModalState, isSheet: true),
+          ),
         ),
       ),
     );

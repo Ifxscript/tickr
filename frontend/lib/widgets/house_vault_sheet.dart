@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import '../state/tailpulse_store.dart';
 import '../theme/tailpulse_theme.dart';
 import 'onboarding_sheets.dart';
+import 'shared_components.dart';
 
 /// Permissionless Whale / LP House Liquidity Vault Sheet (tLP).
 /// Lets any user deposit real Solana Devnet SOL into the tickr. House Vault to back
@@ -24,11 +25,14 @@ Future<void> showHouseVaultSheet(
       ),
     );
   }
-  return showModalBottomSheet<void>(
-    context: context,
-    isScrollControlled: true,
-    backgroundColor: Colors.transparent,
-    builder: (_) => _HouseVaultSheet(store: store, isDialog: false),
+  return withMobileSheetChrome<void>(
+    context,
+    () => showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => _HouseVaultSheet(store: store, isDialog: false),
+    ),
   );
 }
 

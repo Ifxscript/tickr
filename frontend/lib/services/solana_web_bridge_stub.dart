@@ -58,3 +58,5 @@ String? getStorageImpl(String key) => null;
 void setStorageImpl(String key, String value) {}
 
 void removeStorageImpl(String key) {}
+
+void setChromeBgImpl(String hexColor) {}
