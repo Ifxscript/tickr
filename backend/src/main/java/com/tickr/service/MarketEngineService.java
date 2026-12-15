@@ -173,9 +173,16 @@ public class MarketEngineService {
         }
     }
 
+    private volatile long lastMarketDbPersistMs = 0L;
+
     private void persistAllMarkets() {
+        // Throttle DB market snapshots to once every 5 minutes and only persist the compact active set
+        // (prevents 2,000+ SQL writes every 30s from choking Railway's PostgreSQL pool!).
+        long now = System.currentTimeMillis();
+        if (now - lastMarketDbPersistMs < 300_000L) return;
+        lastMarketDbPersistMs = now;
         List<MarketEntity> batch = new ArrayList<>();
-        for (MarketState m : markets.values()) {
+        for (MarketState m : getCompactMarketsForFeed()) {
             MarketEntity e = new MarketEntity();
             e.id = m.id;
             e.symbol = m.symbol;
@@ -967,7 +974,10 @@ public class MarketEngineService {
         if (history.size() > 50) {
             history.remove(history.size() - 1);
         }
-        settledRepo.save(toSettledRoundEntity(settled));
+        // Only persist rounds where real users participated (avoids 35,000+ empty zero-bet DB rows/day).
+        if (!roundBets.isEmpty()) {
+            settledRepo.save(toSettledRoundEntity(settled));
+        }
 
         // Roll into next round immediately with 0.00 SOL real pools and recalibrated sportsbook lines.
         m.roundId += 1;
@@ -1139,31 +1149,31 @@ public class MarketEngineService {
             } else {
                 UserSession existing = users.get(addr);
                 if (existing != null) {
-                    double liveBal = solana.getOnchainBalanceSol(addr);
-                    double syncedBal = liveBal >= 0 ? liveBal : existing.balanceSol();
                     String nextHandle = (handle != null && !handle.isBlank())
                             ? handle.trim()
                             : existing.handle();
-                    return saveUser(new UserSession(
-                            existing.walletAddress(),
-                            nextHandle,
-                            syncedBal,
-                            existing.wins(),
-                            existing.losses(),
-                            existing.netProfitSol(),
-                            existing.streak(),
-                            existing.bestStreak(),
-                            existing.joinedAt()
-                    ));
+                    if (!nextHandle.equals(existing.handle())) {
+                        return saveUser(new UserSession(
+                                existing.walletAddress(),
+                                nextHandle,
+                                existing.balanceSol(),
+                                existing.wins(),
+                                existing.losses(),
+                                existing.netProfitSol(),
+                                existing.streak(),
+                                existing.bestStreak(),
+                                existing.joinedAt()
+                        ));
+                    }
+                    return existing;
                 }
                 PrivyService.PrivyAccountResult privyAcct = privy.authenticateOrCreateUser(email, addr);
                 if (privyAcct.privyUserId() != null) privyUserIds.put(addr, privyAcct.privyUserId());
                 if (privyAcct.privyWalletId() != null) privyWalletIds.put(addr, privyAcct.privyWalletId());
-                double liveBal = Math.max(0.0, solana.getOnchainBalanceSol(addr));
                 String cleanHandle = (handle == null || handle.isBlank())
                         ? "sol_" + addr.substring(0, 5).toLowerCase()
                         : handle.trim();
-                return saveUser(new UserSession(addr, cleanHandle, liveBal, 0, 0, 0.0, 0, 0, Instant.now()));
+                return saveUser(new UserSession(addr, cleanHandle, 0.0, 0, 0, 0.0, 0, 0, Instant.now()));
             }
         }
 
@@ -1190,12 +1200,12 @@ public class MarketEngineService {
                 userRepo.deleteById(prev.walletAddress);
             } else {
                 if (cleanEmail != null) userEmails.put(prev.walletAddress, cleanEmail);
-                double liveBal = solana.getOnchainBalanceSol(prev.walletAddress);
-                double syncedBal = liveBal >= 0 ? liveBal : prev.balanceSol;
+                UserSession cached = users.get(prev.walletAddress);
+                if (cached != null) return cached;
                 return saveUser(new UserSession(
                         prev.walletAddress,
                         prev.handle,
-                        syncedBal,
+                        prev.balanceSol,
                         prev.wins,
                         prev.losses,
                         prev.netProfitSol,
@@ -2344,7 +2354,7 @@ public class MarketEngineService {
                         .comparingDouble(UserSession::netProfitSol).reversed()
                         .thenComparingInt(UserSession::wins).reversed()
                         .thenComparingDouble(UserSession::balanceSol).reversed()
-                        .thenComparing(UserSession::handle))
+                        .thenComparing(u -> u.handle() != null ? u.handle() : ""))
                 .toList();
 
         List<LeaderboardEntry> board = new ArrayList<>(realUsers.size());

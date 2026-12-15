@@ -163,11 +163,12 @@ class TailPulseStore extends ChangeNotifier {
       _persistSession();
     }
 
-    // Pull real onchain Solana Devnet balance + persisted txs/bets/copy subs from backend
-    await refreshOnchainBalance();
-    await syncUserActivityFromBackend();
+    // Pull real onchain Solana Devnet balance + persisted txs/bets/copy subs in background
+    // so wallet sign-in finishes instantly instead of blocking the modal.
     _persistSession();
     notifyListeners();
+    unawaited(refreshOnchainBalance());
+    unawaited(syncUserActivityFromBackend());
 
     return 'Connected $_walletProviderName ($shortWalletAddress) · ${_balanceSol.toStringAsFixed(2)} Devnet SOL';
   }
@@ -1105,12 +1106,16 @@ class TailPulseStore extends ChangeNotifier {
     } catch (_) {}
   }
 
+  bool _syncingLeaderboard = false;
+
   /// Fetches real persisted users strictly from the Java backend `/api/leaderboard`.
   Future<void> syncLeaderboardFromBackend() async {
+    if (_syncingLeaderboard) return;
+    _syncingLeaderboard = true;
     try {
       final resp = await http
           .get(Uri.parse('$_backendBaseUrl/leaderboard'))
-          .timeout(const Duration(seconds: 4));
+          .timeout(const Duration(seconds: 12));
       if (resp.statusCode == 200) {
         final decoded = jsonDecode(resp.body);
         if (decoded is List) {
@@ -1143,7 +1148,10 @@ class TailPulseStore extends ChangeNotifier {
           notifyListeners();
         }
       }
-    } catch (_) {}
+    } catch (_) {
+    } finally {
+      _syncingLeaderboard = false;
+    }
   }
 
   String? postMarketComment({
@@ -1422,10 +1430,10 @@ class TailPulseStore extends ChangeNotifier {
     _hydrateUserFromServer(serverUser);
     _isSignedIn = true;
     _joinedAt ??= DateTime.now();
-    await refreshOnchainBalance();
-    await syncUserActivityFromBackend();
     _persistSession();
     notifyListeners();
+    unawaited(refreshOnchainBalance());
+    unawaited(syncUserActivityFromBackend());
 
     if (autoAirdrop) {
       return requestDevnetAirdrop(amountSol: 2.0);

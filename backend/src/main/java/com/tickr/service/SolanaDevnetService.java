@@ -8,6 +8,7 @@ import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestTemplate;
 
@@ -32,7 +33,7 @@ public class SolanaDevnetService {
     private static final String BASE58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
     private static final BigInteger FIFTY_EIGHT = BigInteger.valueOf(58);
 
-    private final RestTemplate restTemplate = new RestTemplate();
+    private final RestTemplate restTemplate;
     private final SecureRandom rng = new SecureRandom();
     private final String rpcUrl;
     private final String vaultAddress;
@@ -41,6 +42,10 @@ public class SolanaDevnetService {
             @Value("${tickr.solana.rpc-url:https://api.devnet.solana.com}") String rpcUrl,
             @Value("${tickr.solana.vault-address:}") String configuredVault
     ) {
+        SimpleClientHttpRequestFactory rf = new SimpleClientHttpRequestFactory();
+        rf.setConnectTimeout(4000);
+        rf.setReadTimeout(6000);
+        this.restTemplate = new RestTemplate(rf);
         this.rpcUrl = rpcUrl;
         this.vaultAddress = (configuredVault != null && configuredVault.trim().length() >= 32)
                 ? configuredVault.trim()

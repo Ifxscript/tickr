@@ -5,6 +5,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.*;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestTemplate;
@@ -27,7 +28,7 @@ public class PrivyService {
     private static final Logger log = LoggerFactory.getLogger(PrivyService.class);
     private static final String SOLANA_DEVNET_CAIP2 = "solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1";
 
-    private final RestTemplate restTemplate = new RestTemplate();
+    private final RestTemplate restTemplate;
     private final SolanaDevnetService solana;
     private final String appId;
     private final String appSecret;
@@ -42,6 +43,10 @@ public class PrivyService {
             @Value("${tickr.privy.app-secret:}") String appSecret,
             @Value("${tickr.privy.base-url:https://api.privy.io/v1}") String baseUrl
     ) {
+        SimpleClientHttpRequestFactory rf = new SimpleClientHttpRequestFactory();
+        rf.setConnectTimeout(5000);
+        rf.setReadTimeout(10000);
+        this.restTemplate = new RestTemplate(rf);
         this.solana = solana;
         this.appId = appId == null ? "" : appId.trim();
         this.appSecret = appSecret == null ? "" : appSecret.trim();

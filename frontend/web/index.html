@@ -122,6 +122,23 @@
 
   <script src="https://unpkg.com/@solana/web3.js@1.95.8/lib/index.iife.min.js" defer></script>
   <script>
+    // Capture Privy Google OAuth callback params synchronously BEFORE Flutter's router
+    // rewrites the URL to #/home and strips window.location.search!
+    (function () {
+      try {
+        var p = new URLSearchParams(window.location.search);
+        var c = p.get('privy_oauth_code');
+        var s = p.get('privy_oauth_state');
+        if (c && s) {
+          window._tickrPendingOAuth = {
+            code: c,
+            state: s,
+            provider: p.get('privy_oauth_provider') || 'google'
+          };
+        }
+      } catch (_) {}
+    })();
+
     window._tickrPrivyReady = new Promise(function (resolve) {
       window._resolveTickrPrivy = resolve;
     });
@@ -178,10 +195,12 @@
         }
       },
       consumeGoogleOAuthCallback: async function () {
+        var pending = window._tickrPendingOAuth || null;
+        window._tickrPendingOAuth = null;
         var params = new URLSearchParams(window.location.search);
-        var code = params.get('privy_oauth_code');
-        var state = params.get('privy_oauth_state');
-        var provider = params.get('privy_oauth_provider') || 'google';
+        var code = (pending && pending.code) || params.get('privy_oauth_code');
+        var state = (pending && pending.state) || params.get('privy_oauth_state');
+        var provider = (pending && pending.provider) || params.get('privy_oauth_provider') || 'google';
         if (!code || !state) {
           return JSON.stringify({ ok: false, none: true });
         }
@@ -191,7 +210,9 @@
         }
         try {
           var session = await client.auth.oauth.loginWithCode(code, state, provider);
-          window.history.replaceState({}, document.title, window.location.pathname);
+          if (window.location.search) {
+            window.history.replaceState({}, document.title, window.location.pathname + (window.location.hash || '#/home'));
+          }
           var user = session && session.user ? session.user : null;
           var email = '';
           var name = '';
