@@ -214,7 +214,7 @@ class HowItWorksScreen extends StatelessWidget {
                     'Need to exit before settlement? Active Single positions can be closed anytime before the TWAP lock window, returning 98% of your SOL stake straight from the House Vault.',
                   ),
                 ],
-                screenshotAsset: 'assets/screenshots/13_arena.png',
+                screenshotAsset: 'assets/screenshots/13_arena.jpg',
                 screenshotCaption: 'WIF Up or Down 5m Arena with Entry Price, TWAP Band, and Review & Sign panel',
               ),
               const SizedBox(height: 20),
