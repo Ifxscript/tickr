@@ -142,6 +142,40 @@ public class TickrController {
         return engine.getWalletBalanceInfo(wallet);
     }
 
+    @GetMapping("/users/search")
+    public List<Map<String, Object>> searchUsers(
+            @RequestParam(required = false, defaultValue = "") String q,
+            @RequestParam(required = false, defaultValue = "") String exclude
+    ) {
+        return engine.searchUserProfiles(q, exclude);
+    }
+
+    @GetMapping("/wallet/resolve")
+    public Map<String, Object> resolveRecipient(@RequestParam String query) {
+        return engine.resolveRecipient(query);
+    }
+
+    public record TransferRequest(
+            String fromWallet,
+            String toRecipient,
+            double amountSol,
+            String txSignature
+    ) {}
+
+    @PostMapping("/wallet/transfer")
+    public ResponseEntity<?> transferSol(@RequestBody TransferRequest req) {
+        try {
+            return ResponseEntity.ok(engine.transferSol(
+                    req.fromWallet(),
+                    req.toRecipient(),
+                    req.amountSol(),
+                    req.txSignature()
+            ));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("ok", false, "error", e.getMessage()));
+        }
+    }
+
     public record PlaceBetRequest(
             String walletAddress,
             String marketId,

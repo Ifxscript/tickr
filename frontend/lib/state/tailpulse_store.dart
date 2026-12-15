@@ -898,6 +898,108 @@ class TailPulseStore extends ChangeNotifier {
     }
   }
 
+  /// Searches registered tickr. user profiles for Send SOL autocomplete.
+  Future<List<Map<String, dynamic>>> searchUserProfiles(String query) async {
+    try {
+      final q = Uri.encodeQueryComponent(query.trim());
+      final ex = Uri.encodeQueryComponent(_walletAddress ?? '');
+      final res = await http
+          .get(Uri.parse('$_backendBaseUrl/users/search?q=$q&exclude=$ex'))
+          .timeout(const Duration(seconds: 5));
+      if (res.statusCode == 200) {
+        final decoded = jsonDecode(res.body);
+        if (decoded is List) {
+          return decoded.whereType<Map<String, dynamic>>().toList();
+        }
+      }
+    } catch (_) {}
+    return const [];
+  }
+
+  /// Resolves a @username or raw Solana address to its destination wallet.
+  Future<Map<String, dynamic>> resolveRecipient(String query) async {
+    try {
+      final q = Uri.encodeQueryComponent(query.trim());
+      final res = await http
+          .get(Uri.parse('$_backendBaseUrl/wallet/resolve?query=$q'))
+          .timeout(const Duration(seconds: 5));
+      if (res.statusCode == 200) {
+        final decoded = jsonDecode(res.body);
+        if (decoded is Map<String, dynamic>) return decoded;
+      }
+    } catch (_) {}
+    return {'ok': false, 'error': 'Could not resolve recipient.'};
+  }
+
+  /// Sends real Solana Devnet SOL to another Solana wallet or registered tickr. @username.
+  Future<Map<String, dynamic>> sendSolToRecipient({
+    required String recipient,
+    required double amountSol,
+  }) async {
+    if (!_isSignedIn || _walletAddress == null) {
+      return {'ok': false, 'error': 'Sign in to send SOL.'};
+    }
+    if (amountSol < 0.001) {
+      return {'ok': false, 'error': 'Minimum transfer is 0.001 SOL.'};
+    }
+
+    final resolved = await resolveRecipient(recipient);
+    if (resolved['ok'] != true) {
+      return {'ok': false, 'error': resolved['error'] ?? 'Invalid recipient.'};
+    }
+    final destWallet = (resolved['walletAddress'] as String?) ?? '';
+    if (destWallet.isEmpty) {
+      return {'ok': false, 'error': 'Could not resolve destination wallet.'};
+    }
+    if (destWallet == _walletAddress) {
+      return {'ok': false, 'error': 'You cannot send SOL to your own wallet.'};
+    }
+
+    String? clientTxSig;
+    if (_connectedViaBrowserWallet) {
+      final txRes = await SolanaWebBridge.sendDevnetBetTx(
+        vaultAddress: destWallet,
+        stakeSol: amountSol,
+      );
+      if (!txRes.ok || txRes.signature == null || txRes.signature!.isEmpty) {
+        return {'ok': false, 'error': txRes.error ?? 'Wallet transaction cancelled.'};
+      }
+      clientTxSig = txRes.signature!;
+    } else if (amountSol > _balanceSol) {
+      return {'ok': false, 'error': 'Insufficient Devnet SOL balance.'};
+    }
+
+    try {
+      final res = await http
+          .post(
+            Uri.parse('$_backendBaseUrl/wallet/transfer'),
+            headers: const {'Content-Type': 'application/json'},
+            body: jsonEncode({
+              'fromWallet': _walletAddress,
+              'toRecipient': destWallet,
+              'amountSol': amountSol,
+              'txSignature': clientTxSig,
+            }),
+          )
+          .timeout(const Duration(seconds: 25));
+
+      final decoded = jsonDecode(res.body);
+      if (res.statusCode >= 200 && res.statusCode < 300 && decoded is Map<String, dynamic>) {
+        _balanceSol = max(0.0, _balanceSol - amountSol);
+        unawaited(refreshOnchainBalance());
+        unawaited(syncUserActivityFromBackend());
+        notifyListeners();
+        return decoded;
+      }
+      if (decoded is Map<String, dynamic>) {
+        return {'ok': false, 'error': decoded['error'] ?? 'Transfer failed.'};
+      }
+      return {'ok': false, 'error': 'Transfer failed (HTTP ${res.statusCode}).'};
+    } catch (e) {
+      return {'ok': false, 'error': 'Transfer request failed: $e'};
+    }
+  }
+
   /// Burns tLP shares and withdraws real Devnet SOL from the House Vault back to user wallet.
   Future<String?> withdrawFromHouseVault(double shareFraction) async {
     if (!_isSignedIn || _walletAddress == null) {

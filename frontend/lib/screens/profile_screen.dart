@@ -6,6 +6,7 @@ import '../services/solana_web_bridge.dart';
 import '../state/tailpulse_store.dart';
 import '../theme/tailpulse_theme.dart';
 import '../widgets/onboarding_sheets.dart';
+import '../widgets/send_sol_sheet.dart';
 import '../widgets/shared_components.dart';
 
 /// Signature tickr. Profile:
@@ -276,28 +277,65 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                 ],
                               ),
                             ),
-                            const SizedBox(width: 10),
-                            SizedBox(
-                              height: 36,
-                              child: FilledButton.icon(
-                                onPressed: store.isAirdropping ? null : _requestFaucet,
-                                icon: Icon(Icons.bolt_rounded, size: 15, color: onGreenText),
-                                label: Text(
-                                  store.isAirdropping ? 'Requesting...' : 'Request Faucet SOL',
-                                  style: const TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w800,
+                            const SizedBox(width: 8),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 8,
+                              children: [
+                                SizedBox(
+                                  height: 36,
+                                  child: FilledButton.icon(
+                                    onPressed: () => showSendSolModal(
+                                      context,
+                                      store: store,
+                                    ),
+                                    icon: Icon(LucideIcons.send, size: 13.5, color: c.textPrimary),
+                                    label: Text(
+                                      'Send SOL',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w700,
+                                        color: c.textPrimary,
+                                      ),
+                                    ),
+                                    style: FilledButton.styleFrom(
+                                      backgroundColor: c.card,
+                                      foregroundColor: c.textPrimary,
+                                      elevation: 0,
+                                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(999),
+                                      ),
+                                    ),
                                   ),
                                 ),
-                                style: FilledButton.styleFrom(
-                                  backgroundColor: c.signalGreen,
-                                  foregroundColor: onGreenText,
-                                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(999),
+                                SizedBox(
+                                  height: 36,
+                                  child: FilledButton.icon(
+                                    onPressed: store.isAirdropping ? null : _requestFaucet,
+                                    icon: Icon(Icons.bolt_rounded, size: 15, color: onGreenText),
+                                    label: Text(
+                                      store.isAirdropping
+                                          ? 'Requesting...'
+                                          : (MediaQuery.sizeOf(context).width < 520
+                                              ? 'Faucet'
+                                              : 'Request Faucet SOL'),
+                                      style: const TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w800,
+                                      ),
+                                    ),
+                                    style: FilledButton.styleFrom(
+                                      backgroundColor: c.signalGreen,
+                                      foregroundColor: onGreenText,
+                                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(999),
+                                      ),
+                                    ),
                                   ),
                                 ),
-                              ),
+                              ],
                             ),
                           ],
                         ),

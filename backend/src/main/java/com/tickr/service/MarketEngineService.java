@@ -2055,6 +2055,194 @@ public class MarketEngineService {
         );
     }
 
+    private static boolean isValidSolanaAddress(String s) {
+        if (s == null) return false;
+        String t = s.trim();
+        if (t.length() < 32 || t.length() > 44) return false;
+        return t.matches("^[1-9A-HJ-NP-Za-km-z]{32,44}$");
+    }
+
+    /** Searches registered non-bot tickr. user profiles by handle or wallet prefix. */
+    public List<Map<String, Object>> searchUserProfiles(String query, String excludeWallet) {
+        String q = query == null ? "" : query.trim().replaceFirst("^@", "").toLowerCase();
+        String ex = excludeWallet == null ? "" : excludeWallet.trim();
+        return users.values().stream()
+                .filter(u -> !botWallets.contains(u.walletAddress()))
+                .filter(u -> ex.isEmpty() || !u.walletAddress().equals(ex))
+                .filter(u -> q.isEmpty()
+                        || (u.handle() != null && u.handle().toLowerCase().contains(q))
+                        || u.walletAddress().toLowerCase().startsWith(q))
+                .sorted((a, b) -> Integer.compare(b.wins() + b.losses(), a.wins() + a.losses()))
+                .limit(8)
+                .map(u -> {
+                    Map<String, Object> m = new LinkedHashMap<>();
+                    m.put("handle", u.handle());
+                    m.put("walletAddress", u.walletAddress());
+                    m.put("wins", u.wins());
+                    m.put("losses", u.losses());
+                    return m;
+                })
+                .toList();
+    }
+
+    /** Resolves a @handle, profile name, or raw base58 Solana wallet address. */
+    public Map<String, Object> resolveRecipient(String rawQuery) {
+        if (rawQuery == null || rawQuery.trim().isEmpty()) {
+            return Map.of("ok", false, "error", "Enter a @username or Solana wallet address.");
+        }
+        String trimmed = rawQuery.trim();
+        String handleQuery = trimmed.replaceFirst("^@", "");
+
+        // 1. Exact handle match (case-insensitive)
+        for (UserSession u : users.values()) {
+            if (botWallets.contains(u.walletAddress())) continue;
+            if (u.handle() != null && u.handle().equalsIgnoreCase(handleQuery)) {
+                Map<String, Object> out = new LinkedHashMap<>();
+                out.put("ok", true);
+                out.put("type", "profile");
+                out.put("handle", u.handle());
+                out.put("walletAddress", u.walletAddress());
+                return out;
+            }
+        }
+
+        // 2. Raw Solana address (also attaches tickr. handle if registered)
+        if (isValidSolanaAddress(trimmed)) {
+            UserSession reg = users.get(trimmed);
+            Map<String, Object> out = new LinkedHashMap<>();
+            out.put("ok", true);
+            out.put("type", reg != null ? "profile" : "wallet");
+            if (reg != null) out.put("handle", reg.handle());
+            out.put("walletAddress", trimmed);
+            return out;
+        }
+
+        return Map.of("ok", false, "error", "No tickr. profile or valid Solana address found for \"" + trimmed + "\".");
+    }
+
+    /**
+     * Sends real Solana Devnet SOL from a user's wallet (Privy embedded or browser wallet)
+     * to another Solana address or registered tickr. profile handle.
+     */
+    public Map<String, Object> transferSol(
+            String fromWallet,
+            String toRecipient,
+            double amountSol,
+            String clientTxSignature
+    ) {
+        if (fromWallet == null || fromWallet.isBlank()) {
+            throw new IllegalArgumentException("Sign in or connect a wallet first.");
+        }
+        if (amountSol < 0.001) {
+            throw new IllegalArgumentException("Minimum transfer is 0.001 SOL.");
+        }
+        Map<String, Object> resolved = resolveRecipient(toRecipient);
+        if (!Boolean.TRUE.equals(resolved.get("ok"))) {
+            throw new IllegalArgumentException((String) resolved.getOrDefault("error", "Invalid recipient."));
+        }
+        String destWallet = (String) resolved.get("walletAddress");
+        String destHandle = (String) resolved.get("handle");
+        if (destWallet.equals(fromWallet.trim())) {
+            throw new IllegalArgumentException("You cannot send SOL to your own wallet.");
+        }
+
+        UserSession sender = users.get(fromWallet.trim());
+        if (sender == null) {
+            sender = signUpOrConnect(fromWallet.trim(), null);
+        }
+
+        boolean hasRealClientTx = clientTxSignature != null && clientTxSignature.trim().length() >= 40;
+        if (!hasRealClientTx && amountSol > sender.balanceSol()) {
+            throw new IllegalArgumentException("Insufficient Devnet SOL balance.");
+        }
+
+        String txSig;
+        boolean confirmedOnchain;
+        if (hasRealClientTx) {
+            txSig = clientTxSignature.trim();
+            confirmedOnchain = solana.verifySignatureOnDevnet(txSig);
+        } else {
+            String privyWid = privyWalletIds.get(sender.walletAddress());
+            if (privy.isConfigured() && privyWid != null && !privyWid.isBlank()) {
+                PrivyService.PrivyTxResult res = privy.signAndSendDevnetTransfer(
+                        privyWid,
+                        sender.walletAddress(),
+                        destWallet,
+                        amountSol
+                );
+                if (!res.ok() || res.signature() == null) {
+                    throw new IllegalArgumentException(
+                            res.error() != null ? res.error() : "Privy Devnet transfer failed."
+                    );
+                }
+                txSig = res.signature();
+                confirmedOnchain = true;
+            } else {
+                txSig = solana.generateTxSignature();
+                confirmedOnchain = false;
+            }
+        }
+
+        double nextSenderBal = Math.max(0.0, sender.balanceSol() - amountSol);
+        saveUser(new UserSession(
+                sender.walletAddress(),
+                sender.handle(),
+                nextSenderBal,
+                sender.wins(),
+                sender.losses(),
+                sender.netProfitSol(),
+                sender.streak(),
+                sender.bestStreak(),
+                sender.joinedAt()
+        ));
+
+        UserSession recipientUser = users.get(destWallet);
+        if (recipientUser != null) {
+            saveUser(new UserSession(
+                    recipientUser.walletAddress(),
+                    recipientUser.handle(),
+                    recipientUser.balanceSol() + amountSol,
+                    recipientUser.wins(),
+                    recipientUser.losses(),
+                    recipientUser.netProfitSol(),
+                    recipientUser.streak(),
+                    recipientUser.bestStreak(),
+                    recipientUser.joinedAt()
+            ));
+        }
+
+        String shortDest = destWallet.substring(0, 4) + "..." + destWallet.substring(destWallet.length() - 4);
+        String targetLabel = (destHandle != null && !destHandle.isBlank()) ? ("@" + destHandle) : shortDest;
+        recordTx(
+                sender.walletAddress(),
+                txSig,
+                "TRANSFER_OUT",
+                -amountSol,
+                "Sent " + String.format("%.3f", amountSol) + " SOL to " + targetLabel,
+                confirmedOnchain
+        );
+        if (recipientUser != null) {
+            recordTx(
+                    recipientUser.walletAddress(),
+                    txSig,
+                    "TRANSFER_IN",
+                    amountSol,
+                    "Received " + String.format("%.3f", amountSol) + " SOL from @" + sender.handle(),
+                    confirmedOnchain
+            );
+        }
+
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("ok", true);
+        out.put("txSignature", txSig);
+        out.put("confirmedOnchain", confirmedOnchain);
+        out.put("amountSol", Math.round(amountSol * 10000.0) / 10000.0);
+        out.put("toWallet", destWallet);
+        if (destHandle != null) out.put("toHandle", destHandle);
+        out.put("newBalanceSol", Math.round(nextSenderBal * 10000.0) / 10000.0);
+        return out;
+    }
+
     public CopySubscription startCopying(
             String walletAddress,
             String predictorHandle,
