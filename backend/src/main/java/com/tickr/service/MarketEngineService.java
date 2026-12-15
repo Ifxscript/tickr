@@ -1021,17 +1021,21 @@ public class MarketEngineService {
         }
 
         List<MarketState> all = new ArrayList<>(markets.values());
-        // Sort so live, higher-liquidity, lower-rank (Top 10) markets win deduplication.
+        // Strict total-order comparator (never violates TimSort transitivity).
         all.sort((a, b) -> {
             int liveCmp = Boolean.compare(b.liveCoinGeckoBacked, a.liveCoinGeckoBacked);
             if (liveCmp != 0) return liveCmp;
-            if (a.kind == MarketKind.SURVIVAL && b.kind == MarketKind.SURVIVAL) {
+            int kindCmp = Integer.compare(a.kind.ordinal(), b.kind.ordinal());
+            if (kindCmp != 0) return kindCmp;
+            if (a.kind == MarketKind.SURVIVAL) {
                 int ra = a.trendingRank > 0 ? a.trendingRank : 9999;
                 int rb = b.trendingRank > 0 ? b.trendingRank : 9999;
                 int rCmp = Integer.compare(ra, rb);
                 if (rCmp != 0) return rCmp;
             }
-            return Double.compare(b.liquidityUsd, a.liquidityUsd);
+            int liqCmp = Double.compare(b.liquidityUsd, a.liquidityUsd);
+            if (liqCmp != 0) return liqCmp;
+            return String.valueOf(a.id).compareTo(String.valueOf(b.id));
         });
 
         Map<String, Integer> bucketCounts = new HashMap<>();
@@ -2055,11 +2059,8 @@ public class MarketEngineService {
         );
     }
 
-    private static boolean isValidSolanaAddress(String s) {
-        if (s == null) return false;
-        String t = s.trim();
-        if (t.length() < 32 || t.length() > 44) return false;
-        return t.matches("^[1-9A-HJ-NP-Za-km-z]{32,44}$");
+    private boolean isValidSolanaAddress(String s) {
+        return solana.isValidSolanaPublicKey(s);
     }
 
     /** Searches registered non-bot tickr. user profiles by handle or wallet prefix. */

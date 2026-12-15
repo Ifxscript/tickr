@@ -175,21 +175,52 @@ public class SolanaDevnetService {
         return "";
     }
 
+    /**
+     * Strictly validates that a string is an exact 32-byte Base58 Solana public key.
+     * Rejects 33-byte overflows (e.g. 44-char strings > 2^256 - 1) and malformed inputs.
+     */
+    public boolean isValidSolanaPublicKey(String input) {
+        if (input == null) return false;
+        String trimmed = input.trim();
+        if (trimmed.length() < 32 || trimmed.length() > 44) return false;
+        try {
+            byte[] decoded = decodeBase58To32Bytes(trimmed);
+            return decoded.length == 32 && encodeBase58(decoded).equals(trimmed);
+        } catch (IllegalArgumentException ex) {
+            return false;
+        }
+    }
+
     public byte[] decodeBase58To32Bytes(String input) {
+        if (input == null || input.isEmpty()) {
+            throw new IllegalArgumentException("Solana address cannot be empty.");
+        }
+        int leadingZeros = 0;
+        while (leadingZeros < input.length() && input.charAt(leadingZeros) == '1') {
+            leadingZeros++;
+        }
         BigInteger num = BigInteger.ZERO;
         for (int i = 0; i < input.length(); i++) {
             int digit = BASE58.indexOf(input.charAt(i));
             if (digit < 0) throw new IllegalArgumentException("Invalid Base58 char: " + input.charAt(i));
             num = num.multiply(FIFTY_EIGHT).add(BigInteger.valueOf(digit));
         }
-        byte[] raw = num.toByteArray();
-        // Strip leading sign byte if present
-        if (raw.length > 1 && raw[0] == 0) {
+        byte[] raw = num.equals(BigInteger.ZERO) ? new byte[0] : num.toByteArray();
+        // Strip BigInteger leading sign byte if present
+        if (raw.length > 0 && raw[0] == 0) {
             raw = Arrays.copyOfRange(raw, 1, raw.length);
         }
+        int totalLen = leadingZeros + raw.length;
+        if (totalLen != 32) {
+            throw new IllegalArgumentException(
+                    "Invalid Solana address (decoded to " + totalLen + " bytes, expected 32 bytes)."
+            );
+        }
         byte[] out = new byte[32];
-        int copyLen = Math.min(raw.length, 32);
-        System.arraycopy(raw, raw.length - copyLen, out, 32 - copyLen, copyLen);
+        System.arraycopy(raw, 0, out, leadingZeros, raw.length);
+        if (!encodeBase58(out).equals(input)) {
+            throw new IllegalArgumentException("Invalid Solana address encoding.");
+        }
         return out;
     }
 
