@@ -19,9 +19,18 @@ import 'profile_screen.dart';
 import 'trader_profile_screen.dart';
 
 class AppShell extends StatefulWidget {
-  const AppShell({super.key, required this.store});
+  const AppShell({
+    super.key,
+    required this.store,
+    this.routePath,
+    this.onRouteChanged,
+    this.onNavigateBack,
+  });
 
   final TailPulseStore store;
+  final String? routePath;
+  final ValueChanged<String>? onRouteChanged;
+  final VoidCallback? onNavigateBack;
 
   @override
   State<AppShell> createState() => _AppShellState();
@@ -35,7 +44,6 @@ class _AppShellState extends State<AppShell> {
   LeaderboardEntry? _activeTrader;
   bool _showMobileNav = true;
   bool _resultModalOpen = false;
-  void Function()? _unsubscribeRouteHash;
 
   static const _categories = [
     'All',
@@ -52,26 +60,61 @@ class _AppShellState extends State<AppShell> {
   @override
   void initState() {
     super.initState();
-    _restoreRouteFromHash();
-    if (SolanaWebBridge.getRouteHash().trim().isEmpty) {
-      SolanaWebBridge.replaceRouteHash('#/home');
-    }
-    _unsubscribeRouteHash = SolanaWebBridge.listenRouteHashChanges(_onBrowserRouteHashChanged);
+    _restoreInitialRoute();
     widget.store.addListener(_checkGlobalSettlementModals);
   }
 
   @override
+  void didUpdateWidget(covariant AppShell oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.routePath != null && widget.routePath != oldWidget.routePath) {
+      if (widget.routePath != _currentRoutePath()) {
+        _applyHashState(widget.routePath!);
+      }
+    }
+  }
+
+  @override
   void dispose() {
-    _unsubscribeRouteHash?.call();
     widget.store.removeListener(_checkGlobalSettlementModals);
     super.dispose();
   }
 
-  void _onBrowserRouteHashChanged(String raw) {
-    if (!mounted) return;
-    setState(() {
+  void _restoreInitialRoute() {
+    final saved = SolanaWebBridge.getStorage('tickr_return_route')?.trim() ?? '';
+    if (saved.isNotEmpty) {
+      SolanaWebBridge.removeStorage('tickr_return_route');
+      _applyHashState(saved);
+      final normalized = _currentRoutePath();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        widget.onRouteChanged?.call(normalized);
+      });
+      return;
+    }
+    if (widget.routePath != null && widget.routePath!.isNotEmpty) {
+      _applyHashState(widget.routePath!);
+      return;
+    }
+    final raw = SolanaWebBridge.getRouteHash().trim();
+    if (raw.isNotEmpty) {
       _applyHashState(raw);
+    }
+  }
+
+  void _goBackInApp() {
+    if (widget.onNavigateBack != null) {
+      widget.onNavigateBack!();
+      return;
+    }
+    setState(() {
+      _activeMarketId = null;
+      _activeTrader = null;
+      if (_selectedIndex == 6 || _selectedIndex == 5) {
+        _selectedIndex = 0;
+      }
+      _showMobileNav = true;
     });
+    _syncRouteHash();
   }
 
   void _checkGlobalSettlementModals() {
@@ -110,23 +153,9 @@ class _AppShellState extends State<AppShell> {
     }
   }
 
-  void _restoreRouteFromHash() {
-    String raw = SolanaWebBridge.getRouteHash().trim();
-    if (raw.isEmpty) {
-      final saved = SolanaWebBridge.getStorage('tickr_return_route')?.trim() ?? '';
-      if (saved.isNotEmpty) {
-        SolanaWebBridge.removeStorage('tickr_return_route');
-        raw = saved;
-        SolanaWebBridge.replaceRouteHash(raw);
-      }
-    }
-    if (raw.isEmpty) return;
-    _applyHashState(raw);
-  }
-
   void _applyHashState(String raw) {
     final trimmed = raw.trim();
-    if (trimmed.isEmpty || trimmed == '#' || trimmed == '#/') {
+    if (trimmed.isEmpty || trimmed == '#' || trimmed == '#/' || trimmed == '/') {
       _selectedIndex = 0;
       _selectedCategory = 'All';
       _activeMarketId = null;
@@ -136,7 +165,9 @@ class _AppShellState extends State<AppShell> {
     }
     final clean = trimmed.startsWith('#/')
         ? trimmed.substring(2)
-        : (trimmed.startsWith('#') ? trimmed.substring(1) : trimmed);
+        : (trimmed.startsWith('#')
+            ? trimmed.substring(1)
+            : (trimmed.startsWith('/') ? trimmed.substring(1) : trimmed));
     final parts = clean.split('/').where((s) => s.isNotEmpty).toList();
     if (parts.isEmpty) {
       _selectedIndex = 0;
@@ -205,45 +236,43 @@ class _AppShellState extends State<AppShell> {
     }
   }
 
-  void _syncRouteHash() {
+  String _currentRoutePath() {
     if (_activeMarketId != null) {
-      SolanaWebBridge.setRouteHash('#/market/${Uri.encodeComponent(_activeMarketId!)}');
-      return;
+      return '/market/${Uri.encodeComponent(_activeMarketId!)}';
     }
     if (_activeTrader != null) {
-      SolanaWebBridge.setRouteHash('#/trader/${Uri.encodeComponent(_activeTrader!.handle)}');
-      return;
+      return '/trader/${Uri.encodeComponent(_activeTrader!.handle)}';
     }
     switch (_selectedIndex) {
       case 0:
-        SolanaWebBridge.setRouteHash('#/home');
-        break;
+        return '/home';
       case 1:
-        SolanaWebBridge.setRouteHash(
-          _selectedCategory == 'All'
-              ? '#/singles'
-              : '#/singles/${Uri.encodeComponent(_selectedCategory)}',
-        );
-        break;
+        return _selectedCategory == 'All'
+            ? '/singles'
+            : '/singles/${Uri.encodeComponent(_selectedCategory)}';
       case 2:
-        SolanaWebBridge.setRouteHash(
-          _selectedCategory == 'All'
-              ? '#/combo'
-              : '#/combo/${Uri.encodeComponent(_selectedCategory)}',
-        );
-        break;
+        return _selectedCategory == 'All'
+            ? '/combo'
+            : '/combo/${Uri.encodeComponent(_selectedCategory)}';
       case 3:
-        SolanaWebBridge.setRouteHash('#/bets');
-        break;
+        return '/bets';
       case 4:
-        SolanaWebBridge.setRouteHash('#/rank');
-        break;
+        return '/rank';
       case 5:
-        SolanaWebBridge.setRouteHash('#/profile');
-        break;
+        return '/profile';
       case 6:
-        SolanaWebBridge.setRouteHash('#/how-it-works');
-        break;
+        return '/how-it-works';
+      default:
+        return '/home';
+    }
+  }
+
+  void _syncRouteHash() {
+    final path = _currentRoutePath();
+    if (widget.onRouteChanged != null) {
+      widget.onRouteChanged!(path);
+    } else {
+      SolanaWebBridge.setRouteHash('#$path');
     }
   }
 
@@ -360,7 +389,7 @@ class _AppShellState extends State<AppShell> {
           // 6: How It Works (dedicated full guide page)
           HowItWorksScreen(
             store: widget.store,
-            onBackToMarkets: () => _selectTab(0),
+            onBackToMarkets: _goBackInApp,
             onOpenCombo: () => _selectTab(2),
           ),
         ];
@@ -377,10 +406,7 @@ class _AppShellState extends State<AppShell> {
             store: widget.store,
             marketId: _activeMarketId!,
             embedded: true,
-            onBack: () {
-              setState(() => _activeMarketId = null);
-              _syncRouteHash();
-            },
+            onBack: _goBackInApp,
             onSelectMarket: _openMarketArena,
           );
         } else if (_activeTrader != null) {
@@ -389,10 +415,7 @@ class _AppShellState extends State<AppShell> {
             store: widget.store,
             predictor: _activeTrader!,
             embedded: true,
-            onBack: () {
-              setState(() => _activeTrader = null);
-              _syncRouteHash();
-            },
+            onBack: _goBackInApp,
           );
         } else {
           activeBody = pages[_selectedIndex];
