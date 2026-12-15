@@ -35,6 +35,7 @@ class _AppShellState extends State<AppShell> {
   LeaderboardEntry? _activeTrader;
   bool _showMobileNav = true;
   bool _resultModalOpen = false;
+  void Function()? _unsubscribeRouteHash;
 
   static const _categories = [
     'All',
@@ -52,13 +53,25 @@ class _AppShellState extends State<AppShell> {
   void initState() {
     super.initState();
     _restoreRouteFromHash();
+    if (SolanaWebBridge.getRouteHash().trim().isEmpty) {
+      SolanaWebBridge.replaceRouteHash('#/home');
+    }
+    _unsubscribeRouteHash = SolanaWebBridge.listenRouteHashChanges(_onBrowserRouteHashChanged);
     widget.store.addListener(_checkGlobalSettlementModals);
   }
 
   @override
   void dispose() {
+    _unsubscribeRouteHash?.call();
     widget.store.removeListener(_checkGlobalSettlementModals);
     super.dispose();
+  }
+
+  void _onBrowserRouteHashChanged(String raw) {
+    if (!mounted) return;
+    setState(() {
+      _applyHashState(raw);
+    });
   }
 
   void _checkGlobalSettlementModals() {
@@ -104,15 +117,39 @@ class _AppShellState extends State<AppShell> {
       if (saved.isNotEmpty) {
         SolanaWebBridge.removeStorage('tickr_return_route');
         raw = saved;
-        SolanaWebBridge.setRouteHash(raw);
+        SolanaWebBridge.replaceRouteHash(raw);
       }
     }
     if (raw.isEmpty) return;
-    final clean = raw.startsWith('#/')
-        ? raw.substring(2)
-        : (raw.startsWith('#') ? raw.substring(1) : raw);
+    _applyHashState(raw);
+  }
+
+  void _applyHashState(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty || trimmed == '#' || trimmed == '#/') {
+      _selectedIndex = 0;
+      _selectedCategory = 'All';
+      _activeMarketId = null;
+      _activeTrader = null;
+      _showMobileNav = true;
+      return;
+    }
+    final clean = trimmed.startsWith('#/')
+        ? trimmed.substring(2)
+        : (trimmed.startsWith('#') ? trimmed.substring(1) : trimmed);
     final parts = clean.split('/').where((s) => s.isNotEmpty).toList();
-    if (parts.isEmpty) return;
+    if (parts.isEmpty) {
+      _selectedIndex = 0;
+      _selectedCategory = 'All';
+      _activeMarketId = null;
+      _activeTrader = null;
+      _showMobileNav = true;
+      return;
+    }
+
+    _activeMarketId = null;
+    _activeTrader = null;
+    _showMobileNav = true;
 
     switch (parts[0]) {
       case 'home':
@@ -121,6 +158,7 @@ class _AppShellState extends State<AppShell> {
         break;
       case 'singles':
         _selectedIndex = 1;
+        _selectedCategory = 'All';
         if (parts.length > 1) {
           final cat = Uri.decodeComponent(parts[1]);
           if (_categories.contains(cat)) _selectedCategory = cat;
@@ -128,6 +166,7 @@ class _AppShellState extends State<AppShell> {
         break;
       case 'combo':
         _selectedIndex = 2;
+        _selectedCategory = 'All';
         if (parts.length > 1) {
           final cat = Uri.decodeComponent(parts[1]);
           if (_categories.contains(cat)) _selectedCategory = cat;
@@ -151,12 +190,28 @@ class _AppShellState extends State<AppShell> {
           _activeMarketId = Uri.decodeComponent(parts[1]);
         }
         break;
+      case 'trader':
+        if (parts.length > 1) {
+          final handle = Uri.decodeComponent(parts[1]);
+          _selectedIndex = 4;
+          for (final entry in widget.store.leaderboard) {
+            if (entry.handle == handle) {
+              _activeTrader = entry;
+              break;
+            }
+          }
+        }
+        break;
     }
   }
 
   void _syncRouteHash() {
     if (_activeMarketId != null) {
       SolanaWebBridge.setRouteHash('#/market/${Uri.encodeComponent(_activeMarketId!)}');
+      return;
+    }
+    if (_activeTrader != null) {
+      SolanaWebBridge.setRouteHash('#/trader/${Uri.encodeComponent(_activeTrader!.handle)}');
       return;
     }
     switch (_selectedIndex) {
@@ -236,6 +291,7 @@ class _AppShellState extends State<AppShell> {
       _activeTrader = trader;
       _activeMarketId = null;
     });
+    _syncRouteHash();
   }
 
   void _onSearchChanged(String value) {
@@ -333,7 +389,10 @@ class _AppShellState extends State<AppShell> {
             store: widget.store,
             predictor: _activeTrader!,
             embedded: true,
-            onBack: () => setState(() => _activeTrader = null),
+            onBack: () {
+              setState(() => _activeTrader = null);
+              _syncRouteHash();
+            },
           );
         } else {
           activeBody = pages[_selectedIndex];

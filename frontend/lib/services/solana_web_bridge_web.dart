@@ -35,6 +35,15 @@ external JSString get _jsLocationHash;
 @JS('window.history.replaceState')
 external void _jsHistoryReplaceState(JSAny? state, JSString title, JSString url);
 
+@JS('window.history.pushState')
+external void _jsHistoryPushState(JSAny? state, JSString title, JSString url);
+
+@JS('window.addEventListener')
+external void _jsWindowAddEventListener(JSString type, JSFunction listener);
+
+@JS('window.removeEventListener')
+external void _jsWindowRemoveEventListener(JSString type, JSFunction listener);
+
 @JS('window.localStorage.getItem')
 external JSString? _jsStorageGet(JSString key);
 
@@ -168,8 +177,32 @@ String getRouteHashImpl() {
 void setRouteHashImpl(String hash) {
   try {
     final normalized = hash.startsWith('#') ? hash : '#$hash';
+    if (getRouteHashImpl() == normalized) return;
+    _jsHistoryPushState(null, ''.toJS, normalized.toJS);
+  } catch (_) {}
+}
+
+void replaceRouteHashImpl(String hash) {
+  try {
+    final normalized = hash.startsWith('#') ? hash : '#$hash';
     _jsHistoryReplaceState(null, ''.toJS, normalized.toJS);
   } catch (_) {}
+}
+
+void Function() listenRouteHashChangesImpl(void Function(String hash) onChange) {
+  final jsCallback = ((JSAny? _) {
+    onChange(getRouteHashImpl());
+  }).toJS;
+  try {
+    _jsWindowAddEventListener('popstate'.toJS, jsCallback);
+    _jsWindowAddEventListener('hashchange'.toJS, jsCallback);
+  } catch (_) {}
+  return () {
+    try {
+      _jsWindowRemoveEventListener('popstate'.toJS, jsCallback);
+      _jsWindowRemoveEventListener('hashchange'.toJS, jsCallback);
+    } catch (_) {}
+  };
 }
 
 String? getStorageImpl(String key) {

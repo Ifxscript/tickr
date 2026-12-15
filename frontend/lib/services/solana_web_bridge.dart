@@ -81,6 +81,11 @@ class SolanaWebBridge {
 
   static void setRouteHash(String hash) => impl.setRouteHashImpl(hash);
 
+  static void replaceRouteHash(String hash) => impl.replaceRouteHashImpl(hash);
+
+  static void Function() listenRouteHashChanges(void Function(String hash) onChange) =>
+      impl.listenRouteHashChangesImpl(onChange);
+
   static String? getStorage(String key) => impl.getStorageImpl(key);
 
   static void setStorage(String key, String value) => impl.setStorageImpl(key, value);

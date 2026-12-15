@@ -53,6 +53,10 @@ String getRouteHashImpl() => '';
 
 void setRouteHashImpl(String hash) {}
 
+void replaceRouteHashImpl(String hash) {}
+
+void Function() listenRouteHashChangesImpl(void Function(String hash) onChange) => () {};
+
 String? getStorageImpl(String key) => null;
 
 void setStorageImpl(String key, String value) {}
