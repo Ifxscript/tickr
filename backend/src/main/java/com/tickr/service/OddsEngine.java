@@ -29,11 +29,27 @@ public final class OddsEngine {
      */
     public static boolean isSideLocked(MarketState m, Direction dir) {
         if (m.kind == MarketKind.SURVIVAL) {
-            if (dir == Direction.UP && m.trendingRank >= 1 && m.trendingRank <= 3 && m.durationSeconds <= 604_800) {
-                return true;
+            // Entrenched Top 10 defenders cannot be farmed for free "Yes" payouts:
+            // - 24h: #1-#7 (or any Top 10 with >= $120M CoinGecko market cap) -> Lock YES, allow upset NO.
+            // - 7d:  #1-#5 (or any Top 10 with >= $250M CoinGecko market cap) -> Lock YES, allow upset NO.
+            if (dir == Direction.UP && m.trendingRank >= 1 && m.trendingRank <= 10) {
+                if (m.durationSeconds <= 86_400 && (m.trendingRank <= 7 || m.marketCapUsd >= 120_000_000)) {
+                    return true;
+                }
+                if (m.durationSeconds <= 604_800 && (m.trendingRank <= 5 || m.marketCapUsd >= 250_000_000)) {
+                    return true;
+                }
             }
-            if (dir == Direction.DOWN && m.trendingRank >= 40 && m.durationSeconds <= 86_400) {
-                return true;
+            // Deep-rank challengers cannot be farmed for free "No" payouts:
+            // - 24h: #20-#100 -> Lock NO, allow upset YES.
+            // - 7d:  #35-#100 -> Lock NO, allow upset YES.
+            if (dir == Direction.DOWN) {
+                if (m.durationSeconds <= 86_400 && m.trendingRank >= 20) {
+                    return true;
+                }
+                if (m.durationSeconds <= 604_800 && m.trendingRank >= 35) {
+                    return true;
+                }
             }
         }
         if (m.kind == MarketKind.TARGET && dir == Direction.UP
@@ -250,43 +266,63 @@ public final class OddsEngine {
 
     /**
      * Top 10 Race (#1-#100 across 24h / 7d / 30d):
-     * Factors CoinGecko rank + timeframe + live 24h % momentum + 15m DEX buy/sell flow + volume turnover!
+     * Factors CoinGecko rank + CoinGecko marketCapUsd cushion + liquidityUsd stability +
+     * timeframe + live 24h % momentum + 15m DEX buy/sell flow.
+     *
+     * Entrenched high-mcap Top 10 coins (e.g. TRUMP, BONK, WIF, FARTCOIN) have 92%-98% stay
+     * probability over 24h (locking Yes), while bubble coins (#9-#12) have active two-way odds.
      */
     private static double computeSurvivalProb(MarketState m) {
         int rank = m.trendingRank > 0 ? m.trendingRank : 8;
-        double tfBoost = m.durationSeconds >= 2_592_000 ? 1.32 // 30d
-                : (m.durationSeconds >= 604_800 ? 1.14 : 1.0); // 7d vs 24h
+        boolean is24h = m.durationSeconds <= 86_400;
+        boolean is7d = !is24h && m.durationSeconds <= 604_800;
 
-        // Live token health & momentum factors (dynamically shifts odds as token pumps/dumps!)
-        double mom24h = clamp(m.change24hPct / 50.0, -1.0, 1.0); // +50% => +1.0, -50% => -1.0
-        double flowSig = computeOrderFlowSignal(m);              // [-1, +1]
-        double turnover = m.liquidityUsd > 0
-                ? clamp(Math.log1p(m.volume24hUsd / Math.max(m.liquidityUsd, 25_000.0)) / 4.0, 0.0, 1.0)
-                : 0.35;
-        double dynamicShift = mom24h * 0.09 + flowSig * 0.05 + (turnover - 0.35) * 0.04;
+        // Live CoinGecko momentum & DEX order-flow signals
+        double mom24h = clamp(m.change24hPct / 50.0, -1.0, 1.0);
+        double flowSig = computeOrderFlowSignal(m);
+
+        // CoinGecko Market Cap & Liquidity stability cushion (protects vault on entrenched blue-chips)
+        double mcap = m.marketCapUsd;
+        double mcapCushion = 0.0;
+        if (mcap >= 500_000_000) mcapCushion = 0.14;
+        else if (mcap >= 200_000_000) mcapCushion = 0.11;
+        else if (mcap >= 100_000_000) mcapCushion = 0.08;
+        else if (mcap >= 50_000_000) mcapCushion = 0.05;
+        else if (mcap > 0 && mcap < 15_000_000) mcapCushion = -0.05;
+
+        double liqCushion = m.liquidityUsd >= 2_000_000 ? 0.04
+                : (m.liquidityUsd >= 500_000 ? 0.02 : -0.02);
 
         if (rank <= 10) {
-            double baseStay = switch (rank) {
-                case 1, 2 -> 0.92;
-                case 3 -> 0.89;
-                case 4, 5 -> 0.78;
-                case 6, 7 -> 0.68;
-                case 8 -> 0.60;
-                default -> 0.52;
+            // 24h base stay probability: #1-#7 are near-locks (90-97%); only #9-#10 are truly on the bubble.
+            double baseStay24h = switch (rank) {
+                case 1, 2 -> 0.97;
+                case 3, 4 -> 0.96;
+                case 5, 6 -> 0.94;
+                case 7 -> 0.91;
+                case 8 -> 0.87;
+                case 9 -> 0.80;
+                default -> 0.68; // #10 right on the bubble!
             };
-            double adjusted = baseStay - (tfBoost - 1.0) * 0.22 + dynamicShift;
-            return clamp(adjusted, 0.36, 0.94);
+            // Longer windows introduce real rotation risk, scaled by rank & mcap cushion
+            double tfDecay = is24h ? 0.0 : (is7d ? 0.07 : 0.17);
+            double dynamicShift = mom24h * 0.06 + flowSig * 0.03 + (mcapCushion + liqCushion) * (is24h ? 1.0 : 0.7);
+            return clamp(baseStay24h - tfDecay + dynamicShift, 0.42, 0.96);
         } else {
-            double baseBreak;
-            if (rank <= 15) baseBreak = 0.31;
-            else if (rank <= 25) baseBreak = 0.23;
-            else if (rank <= 40) baseBreak = 0.16;
-            else if (rank <= 65) baseBreak = 0.125;
-            else baseBreak = 0.105;
+            // Challengers (#11-#100): breaking Top 10 requires bridging the CoinGecko market-cap gap
+            double baseBreak24h;
+            if (rank == 11) baseBreak24h = 0.28;
+            else if (rank == 12) baseBreak24h = 0.22;
+            else if (rank <= 15) baseBreak24h = 0.15;
+            else if (rank <= 25) baseBreak24h = 0.09;
+            else if (rank <= 45) baseBreak24h = 0.06;
+            else baseBreak24h = 0.04;
 
-            // A pumping challenger with high DEX buy flow gets meaningfully better break-in odds
-            double momentumMult = 1.0 + clamp(mom24h * 0.30 + flowSig * 0.18 + (turnover - 0.35) * 0.15, -0.35, 0.50);
-            return clamp(baseBreak * tfBoost * momentumMult, 0.095, 0.48);
+            double tfMult = is24h ? 1.0 : (is7d ? 1.55 : 2.35);
+            // Only challengers with real mcap + strong 24h pump + buy flow get meaningful boost
+            double mcapPenalty = (mcap > 0 && mcap < 10_000_000) ? 0.65 : 1.0;
+            double momentumMult = 1.0 + clamp(mom24h * 0.35 + flowSig * 0.18, -0.35, 0.55);
+            return clamp(baseBreak24h * tfMult * mcapPenalty * momentumMult, 0.06, 0.45);
         }
     }
 

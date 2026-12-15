@@ -175,14 +175,23 @@ class MemecoinMarket {
     if (kind == MarketKind.survival) {
       if (direction == PredictionDirection.up &&
           trendingRank >= 1 &&
-          trendingRank <= 3 &&
-          timeframe.durationSeconds <= 604800) {
-        return true;
+          trendingRank <= 10) {
+        if (timeframe.durationSeconds <= 86400 &&
+            (trendingRank <= 7 || marketCapUsd >= 120000000)) {
+          return true;
+        }
+        if (timeframe.durationSeconds <= 604800 &&
+            (trendingRank <= 5 || marketCapUsd >= 250000000)) {
+          return true;
+        }
       }
-      if (direction == PredictionDirection.down &&
-          trendingRank >= 40 &&
-          timeframe.durationSeconds <= 86400) {
-        return true;
+      if (direction == PredictionDirection.down) {
+        if (timeframe.durationSeconds <= 86400 && trendingRank >= 20) {
+          return true;
+        }
+        if (timeframe.durationSeconds <= 604800 && trendingRank >= 35) {
+          return true;
+        }
       }
     }
     if (kind == MarketKind.target &&
