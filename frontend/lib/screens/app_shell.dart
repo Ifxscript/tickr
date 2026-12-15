@@ -11,6 +11,7 @@ import '../widgets/shared_components.dart';
 import 'arena_screen.dart';
 import 'bets_history_screen.dart';
 import 'combo_screen.dart';
+import 'how_it_works_screen.dart';
 import 'leaderboard_screen.dart';
 import 'markets_screen.dart';
 import 'profile_screen.dart';
@@ -96,6 +97,9 @@ class _AppShellState extends State<AppShell> {
       case 'profile':
         _selectedIndex = 5;
         break;
+      case 'how-it-works':
+        _selectedIndex = 6;
+        break;
       case 'market':
         if (parts.length > 1) {
           _selectedIndex = 1;
@@ -136,6 +140,9 @@ class _AppShellState extends State<AppShell> {
         break;
       case 5:
         SolanaWebBridge.setRouteHash('#/profile');
+        break;
+      case 6:
+        SolanaWebBridge.setRouteHash('#/how-it-works');
         break;
     }
   }
@@ -249,6 +256,12 @@ class _AppShellState extends State<AppShell> {
           ),
           // 5: My Profile
           ProfileScreen(store: widget.store),
+          // 6: How It Works (dedicated full guide page)
+          HowItWorksScreen(
+            store: widget.store,
+            onBackToMarkets: () => _selectTab(0),
+            onOpenCombo: () => _selectTab(2),
+          ),
         ];
 
         final bool onCategoryTab =
@@ -285,7 +298,8 @@ class _AppShellState extends State<AppShell> {
           builder: (context, constraints) {
             final isDesktop = constraints.maxWidth >= 980;
             final isMobile = constraints.maxWidth < 820;
-            final hideMobileArenaChrome = isMobile && _activeMarketId != null;
+            final hideMobileArenaChrome =
+                isMobile && (_activeMarketId != null || _selectedIndex == 6);
 
             return Scaffold(
               body: SafeArea(
@@ -466,25 +480,18 @@ class _AppShellState extends State<AppShell> {
                                 ),
                                 const SizedBox(width: 6),
                                 TextButton.icon(
-                                  onPressed: () => showHowItWorksSheet(
-                                    context,
-                                    isSignedIn: widget.store.isSignedIn,
-                                    onStartPlaying: () => showSignInModal(
-                                      context,
-                                      store: widget.store,
-                                    ),
-                                  ),
+                                  onPressed: () => _selectTab(6),
                                   icon: Icon(
                                     Icons.info_outline,
                                     size: 16,
-                                    color: c.textSecondary,
+                                    color: _selectedIndex == 6 ? c.signalGreen : c.textSecondary,
                                   ),
                                   label: Text(
                                     'How it works',
                                     style: TextStyle(
                                       fontSize: 13,
-                                      fontWeight: FontWeight.w600,
-                                      color: c.textPrimary,
+                                      fontWeight: _selectedIndex == 6 ? FontWeight.w700 : FontWeight.w600,
+                                      color: _selectedIndex == 6 ? c.signalGreen : c.textPrimary,
                                     ),
                                   ),
                                   style: TextButton.styleFrom(
@@ -534,10 +541,7 @@ class _AppShellState extends State<AppShell> {
                                         widget.store.requestDevnetAirdrop(amountSol: 2.0);
                                         break;
                                       case 'how':
-                                        showHowItWorksSheet(
-                                          context,
-                                          isSignedIn: true,
-                                        );
+                                        _selectTab(6);
                                         break;
                                       case 'signout':
                                         widget.store.signOut();
@@ -765,14 +769,7 @@ class _AppShellState extends State<AppShell> {
                                   ),
                                   onSelected: (action) {
                                     if (action == 'how') {
-                                      showHowItWorksSheet(
-                                        context,
-                                        isSignedIn: false,
-                                        onStartPlaying: () => showSignInModal(
-                                          context,
-                                          store: widget.store,
-                                        ),
-                                      );
+                                      _selectTab(6);
                                     } else if (action == 'signup') {
                                       showSignInModal(context, store: widget.store);
                                     }
