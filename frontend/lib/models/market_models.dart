@@ -68,6 +68,7 @@ class MemecoinMarket {
     required this.downPoolSol,
     this.sideAOdds = 1.91,
     this.sideBOdds = 1.91,
+    this.fairProbA = 0.5,
     required this.priceHistory,
     this.kind = MarketKind.upDown,
     this.title,
@@ -142,6 +143,7 @@ class MemecoinMarket {
   double downPoolSol;
   double sideAOdds;
   double sideBOdds;
+  double fairProbA;
   final List<PriceSample> priceHistory;
 
   static const double platformFeeRate = 0.02;
@@ -218,6 +220,33 @@ class MemecoinMarket {
 
   bool get isInTwapWindow => secondsRemaining <= timeframe.twapWindowSeconds;
 
+  int get cashOutLockCutoffSeconds =>
+      timeframe.twapWindowSeconds < 15 ? 15 : timeframe.twapWindowSeconds;
+
+  bool get isCashOutLocked => secondsRemaining <= cashOutLockCutoffSeconds;
+
+  /// Live win probability (0..1) for [direction], preferring backend's exact fairProbA.
+  double liveWinProbFor(PredictionDirection direction) {
+    final pA = (fairProbA > 0.0 && fairProbA < 1.0)
+        ? fairProbA
+        : upShare;
+    return direction == PredictionDirection.up ? pA : (1.0 - pA);
+  }
+
+  /// Mirrors backend OddsEngine.computeCashOutSol (Polymarket / Stake-style mark-to-market).
+  /// Returns 0.0 when Cash Out is locked (TWAP window) or suspended (position virtually dead).
+  double cashOutValueSol(ActiveBet bet) {
+    if (bet.stakeSol <= 0 || isCashOutLocked) return 0.0;
+    final pWinNow = liveWinProbFor(bet.direction);
+    if (pWinNow < 0.04) return 0.0;
+    final potentialPayout = bet.stakeSol * bet.lockedOdds;
+    const cashOutSpread = 0.065; // 6.5% House Vault margin
+    final raw = potentialPayout * pWinNow * (1.0 - cashOutSpread);
+    final capped = raw < (potentialPayout * 0.90) ? raw : (potentialPayout * 0.90);
+    final rounded = (capped * 10000.0).floorToDouble() / 10000.0;
+    return rounded >= 0.005 ? rounded : 0.0;
+  }
+
   List<PriceSample> get twapSamples =>
       priceHistory.where((sample) => sample.inTwapWindow).toList();
 }
@@ -283,7 +312,7 @@ class SettledSingleBetRecord {
   final DateTime placedAt;
   final String txSignature;
 
-  double get netDeltaSol => won ? (payoutSol - stakeSol) : -stakeSol;
+  double get netDeltaSol => payoutSol - stakeSol;
 }
 
 class ComboSlipLeg {

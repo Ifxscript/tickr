@@ -455,13 +455,47 @@ class _BetsHistoryScreenState extends State<BetsHistoryScreen> {
                       ],
                     ],
                   ),
-                  Text(
-                    'To win ${estWin.toStringAsFixed(3)} SOL',
-                    style: TailPulseTheme.mono(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w800,
-                      color: c.signalGreen,
-                    ),
+                  Builder(
+                    builder: (_) {
+                      final liveCashOut = market.cashOutValueSol(bet);
+                      if (liveCashOut >= 0.005) {
+                        final coColor =
+                            liveCashOut >= bet.stakeSol ? c.signalGreen : c.signalRed;
+                        return Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              'Cash Out ${liveCashOut.toStringAsFixed(3)}',
+                              style: TailPulseTheme.mono(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w700,
+                                color: coColor,
+                              ),
+                            ),
+                            Text(
+                              ' · ',
+                              style: TailPulseTheme.mono(fontSize: 11.5, color: c.textTertiary),
+                            ),
+                            Text(
+                              'Max ${estWin.toStringAsFixed(2)} SOL',
+                              style: TailPulseTheme.mono(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w800,
+                                color: c.signalGreen,
+                              ),
+                            ),
+                          ],
+                        );
+                      }
+                      return Text(
+                        'To win ${estWin.toStringAsFixed(3)} SOL',
+                        style: TailPulseTheme.mono(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w800,
+                          color: c.signalGreen,
+                        ),
+                      );
+                    },
                   ),
                 ],
               ),
@@ -542,7 +576,9 @@ class _BetsHistoryScreenState extends State<BetsHistoryScreen> {
                   borderRadius: BorderRadius.circular(999),
                 ),
                 child: Text(
-                  bet.won ? 'WON' : 'LOST',
+                  bet.won
+                      ? 'WON'
+                      : (bet.payoutSol > 0 ? 'CASHED OUT' : 'LOST'),
                   style: TailPulseTheme.mono(
                     fontSize: 10.5,
                     fontWeight: FontWeight.w900,
@@ -555,7 +591,9 @@ class _BetsHistoryScreenState extends State<BetsHistoryScreen> {
               Text(
                 bet.won
                     ? '+${bet.payoutSol.toStringAsFixed(3)} SOL'
-                    : '-${bet.stakeSol.toStringAsFixed(2)} SOL',
+                    : (bet.payoutSol > 0
+                        ? '${bet.netDeltaSol.toStringAsFixed(3)} SOL'
+                        : '-${bet.stakeSol.toStringAsFixed(2)} SOL'),
                 style: TailPulseTheme.mono(
                   fontSize: 14,
                   fontWeight: FontWeight.w900,

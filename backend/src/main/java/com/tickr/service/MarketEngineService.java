@@ -165,6 +165,7 @@ public class MarketEngineService {
             OddsEngine.OddsPair op = OddsEngine.computeOdds(m);
             m.sideAOdds = op.sideAOdds();
             m.sideBOdds = op.sideBOdds();
+            m.fairProbA = op.impliedProbA();
             m.liveCoinGeckoBacked = e.liveCoinGeckoBacked;
             for (int i = 10; i >= 0; i--) {
                 m.priceHistory.add(new PriceSample(nowMs - (i * 1000L), m.currentPriceUsd, false));
@@ -840,6 +841,7 @@ public class MarketEngineService {
             OddsEngine.OddsPair liveOdds = OddsEngine.computeOdds(m);
             m.sideAOdds = liveOdds.sideAOdds();
             m.sideBOdds = liveOdds.sideBOdds();
+            m.fairProbA = liveOdds.impliedProbA();
             if (!isLongDuration) {
                 m.priceHistory.add(new PriceSample(nowMs, m.currentPriceUsd, m.isInTwapWindow()));
                 if (m.priceHistory.size() > 90) {
@@ -1117,6 +1119,7 @@ public class MarketEngineService {
         c.downPoolSol = m.downPoolSol;
         c.sideAOdds = m.sideAOdds;
         c.sideBOdds = m.sideBOdds;
+        c.fairProbA = m.fairProbA;
         c.liveCoinGeckoBacked = m.liveCoinGeckoBacked;
 
         int maxPoints = (m.kind == MarketKind.UP_DOWN) ? 14 : 2;
@@ -1338,6 +1341,7 @@ public class MarketEngineService {
         OddsEngine.OddsPair currentOdds = OddsEngine.computeOdds(market);
         market.sideAOdds = currentOdds.sideAOdds();
         market.sideBOdds = currentOdds.sideBOdds();
+        market.fairProbA = currentOdds.impliedProbA();
         double lockedOdds = direction == Direction.UP ? market.sideAOdds : market.sideBOdds;
 
         // 1. Global Per-Round Liquidity Liability Cap (Sybil & whale-manipulation defense across ALL wallets).
@@ -1454,28 +1458,43 @@ public class MarketEngineService {
                 .orElseThrow(() -> new IllegalArgumentException("Active position not found."));
 
         MarketState market = markets.get(target.marketId());
-        if (market != null) {
-            int lockCutoff = Math.min(10, Math.max(5, market.twapWindowSeconds));
-            if (market.secondsRemaining <= lockCutoff) {
-                throw new IllegalArgumentException("Position is locked in the final TWAP settlement window.");
-            }
-            if (target.direction() == Direction.UP) {
-                market.upPoolSol = Math.max(0.0, market.upPoolSol - target.stakeSol());
-                market.upPayoutSol = Math.max(0.0, market.upPayoutSol - target.stakeSol() * target.lockedOdds());
-            } else {
-                market.downPoolSol = Math.max(0.0, market.downPoolSol - target.stakeSol());
-                market.downPayoutSol = Math.max(0.0, market.downPayoutSol - target.stakeSol() * target.lockedOdds());
-            }
+        if (market == null) {
+            throw new IllegalArgumentException("Market not found for this position.");
+        }
+        int lockCutoff = Math.max(15, market.twapWindowSeconds);
+        if (market.secondsRemaining <= lockCutoff) {
+            throw new IllegalArgumentException("Cash Out is locked inside the final TWAP settlement window.");
+        }
+
+        // Compute live Polymarket/Stake-style mark-to-market Cash Out BEFORE mutating pools!
+        double cashOutSol = OddsEngine.computeCashOutSol(market, target);
+        if (cashOutSol < 0.005) {
+            throw new IllegalArgumentException("Cash Out suspended — position probability is too low to exit.");
+        }
+
+        double vaultBal = Math.max(0.0, solana.getOnchainBalanceSol(privy.getOrCreateVaultAddress()));
+        if (privy.isConfigured() && vaultBal > 0 && cashOutSol > Math.max(0.0, vaultBal - 0.01)) {
+            throw new IllegalArgumentException("House Vault liquidity temporarily too low for early cash-out.");
+        }
+
+        if (target.direction() == Direction.UP) {
+            market.upPoolSol = Math.max(0.0, market.upPoolSol - target.stakeSol());
+            market.upPayoutSol = Math.max(0.0, market.upPayoutSol - target.stakeSol() * target.lockedOdds());
+        } else {
+            market.downPoolSol = Math.max(0.0, market.downPoolSol - target.stakeSol());
+            market.downPayoutSol = Math.max(0.0, market.downPayoutSol - target.stakeSol() * target.lockedOdds());
         }
 
         activeBets.removeIf(b -> b.id().equals(betId));
-        betRepo.save(toBetEntity(target, true));
+        BetEntity closedEntity = toBetEntity(target, true);
+        closedEntity.won = cashOutSol > target.stakeSol();
+        closedEntity.payoutSol = cashOutSol;
+        betRepo.save(closedEntity);
 
-        double refundSol = Math.round(target.stakeSol() * 0.98 * 10000.0) / 10000.0;
         String txSig;
         boolean confirmedOnchain = false;
         if (privy.isConfigured()) {
-            PrivyService.PrivyTxResult res = privy.sendSolFromVault(walletAddress, refundSol);
+            PrivyService.PrivyTxResult res = privy.sendSolFromVault(walletAddress, cashOutSol);
             if (res.ok() && res.signature() != null) {
                 txSig = res.signature();
                 confirmedOnchain = true;
@@ -1486,15 +1505,16 @@ public class MarketEngineService {
             txSig = solana.generateTxSignature();
         }
 
+        double netDelta = cashOutSol - target.stakeSol();
         UserSession user = users.get(walletAddress);
         if (user != null) {
             saveUser(new UserSession(
                     user.walletAddress(),
                     user.handle(),
-                    user.balanceSol() + refundSol,
+                    user.balanceSol() + cashOutSol,
                     user.wins(),
                     user.losses(),
-                    user.netProfitSol() - (target.stakeSol() - refundSol),
+                    user.netProfitSol() + netDelta,
                     user.streak(),
                     user.bestStreak(),
                     user.joinedAt()
@@ -1505,14 +1525,18 @@ public class MarketEngineService {
                 walletAddress,
                 txSig,
                 "PAYOUT",
-                refundSol,
-                target.symbol() + " #" + target.roundId() + " · Early Close (" + String.format("%.3f", refundSol) + " SOL returned)",
+                cashOutSol,
+                target.symbol() + " #" + target.roundId() + " · Cash Out ("
+                        + String.format("%.3f", cashOutSol) + " SOL · "
+                        + (netDelta >= 0 ? "+" : "") + String.format("%.3f", netDelta) + ")",
                 confirmedOnchain
         );
 
         return Map.of(
                 "betId", betId,
-                "refundSol", refundSol,
+                "refundSol", cashOutSol,
+                "cashOutSol", cashOutSol,
+                "netDeltaSol", Math.round(netDelta * 10000.0) / 10000.0,
                 "txSignature", txSig,
                 "confirmedOnDevnet", confirmedOnchain
         );

@@ -392,27 +392,95 @@ class _ArenaScreenState extends State<ArenaScreen> {
 
   Future<void> _closePosition(MemecoinMarket market, ActiveBet activeBet) async {
     if (_isClosingBet) return;
-    final refund = activeBet.stakeSol * 0.98;
+    final cashOut = market.cashOutValueSol(activeBet);
+    if (cashOut < 0.005) return;
+    final netDelta = cashOut - activeBet.stakeSol;
+    final inProfit = netDelta >= 0;
+    final liveWinPct = (market.liveWinProbFor(activeBet.direction) * 100).round();
     final c = context.tp;
+    final accentColor = inProfit ? c.signalGreen : c.signalRed;
+    final sign = inProfit ? '+' : '';
+
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: c.card,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: BorderSide(color: c.border),
+          borderRadius: BorderRadius.circular(18),
         ),
         title: Text(
-          'Close Position Early?',
+          'Cash Out Position?',
           style: TextStyle(
             fontSize: 16,
             fontWeight: FontWeight.w800,
             color: c.textPrimary,
           ),
         ),
-        content: Text(
-          'Exit your ${activeBet.stakeSol.toStringAsFixed(2)} SOL position on ${market.symbol} now and return ~${refund.toStringAsFixed(3)} SOL to your wallet.',
-          style: TextStyle(fontSize: 13, color: c.textSecondary, height: 1.4),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'Priced live against ${market.symbol} win odds ($liveWinPct% chance) minus the 6.5% House Vault spread.',
+              style: TextStyle(fontSize: 12.5, color: c.textSecondary, height: 1.4),
+            ),
+            const SizedBox(height: 14),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: c.subtle,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Column(
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text('Original Stake', style: TextStyle(fontSize: 12, color: c.textTertiary)),
+                      Text(
+                        '${activeBet.stakeSol.toStringAsFixed(3)} SOL',
+                        style: TailPulseTheme.mono(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                          color: c.textPrimary,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text('Cash Out Value', style: TextStyle(fontSize: 12, color: c.textTertiary)),
+                      Text(
+                        '${cashOut.toStringAsFixed(3)} SOL',
+                        style: TailPulseTheme.mono(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w800,
+                          color: c.textPrimary,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text('Realized P&L', style: TextStyle(fontSize: 12, color: c.textTertiary)),
+                      Text(
+                        '$sign${netDelta.toStringAsFixed(3)} SOL',
+                        style: TailPulseTheme.mono(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w800,
+                          color: accentColor,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
         ),
         actions: [
           TextButton(
@@ -422,13 +490,13 @@ class _ArenaScreenState extends State<ArenaScreen> {
           FilledButton(
             onPressed: () => Navigator.of(ctx).pop(true),
             style: FilledButton.styleFrom(
-              backgroundColor: const Color(0xFFEF4444),
-              foregroundColor: Colors.white,
+              backgroundColor: accentColor,
+              foregroundColor: inProfit ? Colors.black : Colors.white,
               elevation: 0,
             ),
-            child: const Text(
-              'Close & Return SOL',
-              style: TextStyle(fontWeight: FontWeight.w700),
+            child: Text(
+              'Cash Out ${cashOut.toStringAsFixed(3)} SOL',
+              style: const TextStyle(fontWeight: FontWeight.w800),
             ),
           ),
         ],
@@ -437,13 +505,17 @@ class _ArenaScreenState extends State<ArenaScreen> {
     if (confirmed != true || !mounted) return;
 
     setState(() => _isClosingBet = true);
-    final err = await widget.store.closeActiveBet(activeBet.id);
+    final result = await widget.store.closeActiveBet(activeBet.id);
     if (!mounted) return;
     setState(() => _isClosingBet = false);
+    final settledSol = result.cashOutSol ?? cashOut;
+    final settledDelta = settledSol - activeBet.stakeSol;
+    final settledSign = settledDelta >= 0 ? '+' : '';
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
-          err ?? 'Position closed · ~${refund.toStringAsFixed(3)} SOL returned to your wallet.',
+          result.error ??
+              'Cashed out ${settledSol.toStringAsFixed(3)} SOL ($settledSign${settledDelta.toStringAsFixed(3)} SOL)',
         ),
         behavior: SnackBarBehavior.floating,
       ),
@@ -1628,22 +1700,38 @@ class _ArenaScreenState extends State<ArenaScreen> {
           const SizedBox(height: 12),
           Builder(
             builder: (_) {
-              final lockCutoff = market.timeframe.twapWindowSeconds < 10
-                  ? (market.timeframe.twapWindowSeconds < 5 ? 5 : market.timeframe.twapWindowSeconds)
-                  : 10;
-              final canClose = market.secondsRemaining > lockCutoff;
-              final estRefund = activeBet.stakeSol * 0.98;
+              final isLocked = market.isCashOutLocked;
+              final liveCashOut = market.cashOutValueSol(activeBet);
+              final canClose = !isLocked && liveCashOut >= 0.005;
+              final delta = liveCashOut - activeBet.stakeSol;
+              final inProfit = delta >= 0;
+              final btnColor = !canClose
+                  ? c.textTertiary
+                  : (inProfit ? c.signalGreen : c.signalRed);
+              final sign = inProfit ? '+' : '';
+              final String label;
+              if (isLocked) {
+                label = 'Cash Out Locked (TWAP Window)';
+              } else if (!canClose) {
+                label = 'Cash Out Suspended (Out of Money)';
+              } else {
+                label =
+                    'Cash Out · ${liveCashOut.toStringAsFixed(3)} SOL ($sign${delta.toStringAsFixed(3)})';
+              }
               return SizedBox(
-                height: 40,
+                height: 42,
                 child: OutlinedButton(
                   onPressed: (canClose && !_isClosingBet)
                       ? () => _closePosition(market, activeBet)
                       : null,
                   style: OutlinedButton.styleFrom(
-                    foregroundColor: canClose ? const Color(0xFFEF4444) : c.textTertiary,
+                    backgroundColor: canClose
+                        ? btnColor.withValues(alpha: 0.10)
+                        : Colors.transparent,
+                    foregroundColor: btnColor,
                     side: BorderSide(
                       color: canClose
-                          ? const Color(0xFFEF4444).withValues(alpha: 0.45)
+                          ? btnColor.withValues(alpha: 0.45)
                           : c.border,
                     ),
                     shape: RoundedRectangleBorder(
@@ -1657,13 +1745,11 @@ class _ArenaScreenState extends State<ArenaScreen> {
                           child: CircularProgressIndicator(strokeWidth: 2),
                         )
                       : Text(
-                          canClose
-                              ? 'Close Position · Return ${estRefund.toStringAsFixed(3)} SOL'
-                              : 'Locked in TWAP settlement window',
+                          label,
                           style: TailPulseTheme.mono(
                             fontSize: 12,
-                            fontWeight: FontWeight.w700,
-                            color: canClose ? const Color(0xFFEF4444) : c.textTertiary,
+                            fontWeight: FontWeight.w800,
+                            color: btnColor,
                           ),
                         ),
                 ),

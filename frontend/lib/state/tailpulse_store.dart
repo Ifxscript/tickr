@@ -295,14 +295,18 @@ class TailPulseStore extends ChangeNotifier {
           final backendDownPool = (item['downPoolSol'] as num?)?.toDouble();
           final backendSideAOdds = (item['sideAOdds'] as num?)?.toDouble();
           final backendSideBOdds = (item['sideBOdds'] as num?)?.toDouble();
+          final backendFairProbA = (item['fairProbA'] as num?)?.toDouble();
 
           final tf = _parseTimeframe(item['timeframeLabel'] as String?);
           if (m.timeframe != tf) {
             m.timeframe = tf;
           }
-          // Always sync live strategic fixed odds, real pools & round ID from the Java backend.
+          // Always sync live strategic fixed odds, fair probability, real pools & round ID.
           if (backendSideAOdds != null && backendSideAOdds > 1.0) m.sideAOdds = backendSideAOdds;
           if (backendSideBOdds != null && backendSideBOdds > 1.0) m.sideBOdds = backendSideBOdds;
+          if (backendFairProbA != null && backendFairProbA > 0.0 && backendFairProbA < 1.0) {
+            m.fairProbA = backendFairProbA;
+          }
           if (backendUpPool != null) m.upPoolSol = backendUpPool;
           if (backendDownPool != null) m.downPoolSol = backendDownPool;
 
@@ -442,6 +446,7 @@ class TailPulseStore extends ChangeNotifier {
               downPoolSol: (item['downPoolSol'] as num?)?.toDouble() ?? 0.0,
               sideAOdds: (item['sideAOdds'] as num?)?.toDouble() ?? 1.91,
               sideBOdds: (item['sideBOdds'] as num?)?.toDouble() ?? 1.91,
+              fairProbA: (item['fairProbA'] as num?)?.toDouble() ?? 0.5,
               priceHistory: parsedHistory,
               kind: kind,
               title: title,
@@ -1844,18 +1849,28 @@ class TailPulseStore extends ChangeNotifier {
     return null;
   }
 
-  /// Early-closes an open position before the final TWAP lock window (98% SOL returned from vault).
-  Future<String?> closeActiveBet(String betId) async {
+  /// Polymarket-style live mark-to-market Cash Out before the final TWAP lock window.
+  /// Returns the error message (if any) and the exact SOL settled by the House Vault.
+  Future<({String? error, double? cashOutSol})> closeActiveBet(String betId) async {
     if (!_isSignedIn || _walletAddress == null) {
-      return 'Sign in to manage positions.';
+      return (error: 'Sign in to manage positions.', cashOutSol: null);
     }
     final idx = _activeBets.indexWhere((b) => b.id == betId);
-    if (idx < 0) return 'Active position not found.';
+    if (idx < 0) return (error: 'Active position not found.', cashOutSol: null);
     final bet = _activeBets[idx];
     final market = marketById(bet.marketId);
-    final lockCutoff = min(10, max(5, market.timeframe.twapWindowSeconds));
-    if (market.secondsRemaining <= lockCutoff) {
-      return 'Position is locked in the final TWAP settlement window.';
+    if (market.isCashOutLocked) {
+      return (
+        error: 'Cash Out is locked in the final TWAP settlement window.',
+        cashOutSol: null,
+      );
+    }
+    final estCashOut = market.cashOutValueSol(bet);
+    if (estCashOut < 0.005) {
+      return (
+        error: 'Cash Out suspended — position value is too low to close.',
+        cashOutSol: null,
+      );
     }
 
     try {
@@ -1868,43 +1883,71 @@ class TailPulseStore extends ChangeNotifier {
           .timeout(const Duration(seconds: 20));
       if (res.statusCode >= 200 && res.statusCode < 300) {
         final decoded = jsonDecode(res.body) as Map<String, dynamic>;
-        final refund = (decoded['refundSol'] as num?)?.toDouble() ?? (bet.stakeSol * 0.98);
+        final cashOut = (decoded['cashOutSol'] as num?)?.toDouble() ??
+            (decoded['refundSol'] as num?)?.toDouble() ??
+            estCashOut;
         final txSig = (decoded['txSignature'] as String?) ?? _randomBase58(64);
         final confirmed = decoded['confirmedOnDevnet'] == true;
 
         _activeBets.removeAt(idx);
         if (bet.direction == PredictionDirection.up) {
-          market.upPoolSol = max(1.0, market.upPoolSol - bet.stakeSol);
+          market.upPoolSol = max(0.0, market.upPoolSol - bet.stakeSol);
         } else {
-          market.downPoolSol = max(1.0, market.downPoolSol - bet.stakeSol);
+          market.downPoolSol = max(0.0, market.downPoolSol - bet.stakeSol);
         }
-        _balanceSol += refund;
+        _balanceSol += cashOut;
+        final delta = cashOut - bet.stakeSol;
+        final sign = delta >= 0 ? '+' : '';
         _onchainTxs.insert(
           0,
           OnchainTxRecord(
             signature: txSig,
             type: OnchainTxType.payout,
-            amountSol: refund,
+            amountSol: cashOut,
             summary:
-                '${bet.symbol} #${bet.roundId} · Early Close (${refund.toStringAsFixed(3)} SOL returned)',
+                '${bet.symbol} #${bet.roundId} · Cash Out ${cashOut.toStringAsFixed(3)} SOL ($sign${delta.toStringAsFixed(3)})',
             timestamp: DateTime.now(),
             confirmedOnDevnet: confirmed,
           ),
         );
+        _settledSingles.insert(
+          0,
+          SettledSingleBetRecord(
+            id: bet.id,
+            marketId: bet.marketId,
+            symbol: bet.symbol,
+            roundId: bet.roundId,
+            timeframeLabel: bet.timeframe.label,
+            direction: bet.direction,
+            stakeSol: bet.stakeSol,
+            lockedOdds: bet.lockedOdds,
+            entryPriceUsd: bet.entryPriceUsd,
+            won: cashOut > bet.stakeSol,
+            payoutSol: cashOut,
+            placedAt: bet.placedAt,
+            txSignature: txSig,
+          ),
+        );
         unawaited(refreshOnchainBalance());
         notifyListeners();
-        return null;
+        return (error: null, cashOutSol: cashOut);
       } else {
         try {
           final errBody = jsonDecode(res.body) as Map<String, dynamic>;
-          return (errBody['error'] as String?) ??
-              'Could not close position (HTTP ${res.statusCode}).';
+          return (
+            error: (errBody['error'] as String?) ??
+                'Could not cash out position (HTTP ${res.statusCode}).',
+            cashOutSol: null,
+          );
         } catch (_) {
-          return 'Could not close position (HTTP ${res.statusCode}).';
+          return (
+            error: 'Could not cash out position (HTTP ${res.statusCode}).',
+            cashOutSol: null,
+          );
         }
       }
     } catch (e) {
-      return 'Failed to close position: $e';
+      return (error: 'Failed to cash out position: $e', cashOutSol: null);
     }
   }
 

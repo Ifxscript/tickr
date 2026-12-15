@@ -65,6 +65,8 @@ public class TickrModels {
         public double downPayoutSol;
         public double sideAOdds = 1.91;
         public double sideBOdds = 1.91;
+        /** Live fair win probability for Side A (0..1), used by live mark-to-market Cash Out. */
+        public double fairProbA = 0.5;
         public boolean liveCoinGeckoBacked;
         public List<PriceSample> priceHistory = new ArrayList<>();
 

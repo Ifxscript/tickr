@@ -197,7 +197,7 @@ class HowItWorksScreen extends StatelessWidget {
                 reverseOnDesktop: true,
                 step: '04',
                 tag: 'ARENA · TWAP ORACLE · EARLY CLOSE',
-                title: 'Inside the Arena: live TWAP chart, Review & Sign, and Early Close',
+                title: 'Inside the Arena: live TWAP chart, Review & Sign, and Live Cash Out',
                 summary:
                     'Tapping any market opens its dedicated Trading Arena. On mobile, the search bar, category strip, and bottom nav tuck away automatically so the live chart, token fundamentals, and pinned trade panel get maximum screen space.',
                 details: const [
@@ -210,8 +210,8 @@ class HowItWorksScreen extends StatelessWidget {
                     'The shaded TWAP BAND at the right edge of the chart averages multiple live Solana DEX price samples in the closing 30s–60s of each round — neutralizing single-block manipulation wicks.',
                   ),
                   _DetailPoint(
-                    'Early Close Position (98% Return)',
-                    'Need to exit before settlement? Active Single positions can be closed anytime before the TWAP lock window, returning 98% of your SOL stake straight from the House Vault.',
+                    'Live Cash Out (Mark-to-Market)',
+                    'Exit open Single positions anytime before the final TWAP window at live market value — priced dynamically from your real-time win probability minus a 6.5% House Vault spread. Lock in early profit when your pick is ahead, or salvage partial SOL if it turns against you (suspended if a position falls deeply out of the money).',
                   ),
                 ],
                 screenshotAsset: 'assets/screenshots/13_arena.jpg',

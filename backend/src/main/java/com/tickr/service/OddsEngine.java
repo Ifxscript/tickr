@@ -141,6 +141,32 @@ public final class OddsEngine {
         return Math.floor(Math.min(MAX_COMBO_ODDS, total) * 100.0) / 100.0;
     }
 
+    /**
+     * Polymarket / Stake-style live mark-to-market Cash Out value for an open Single bet.
+     *
+     * Value = (stake * lockedOdds) * liveFairWinProb * (1 - 6.5% cash-out margin),
+     * capped at 90% of max payout. Returns 0.0 (Cash Out suspended) when the position is
+     * virtually dead (pWin < 4%) or inside the final TWAP lock window.
+     */
+    public static double computeCashOutSol(MarketState m, ActiveBet bet) {
+        if (m == null || bet == null || bet.stakeSol() <= 0) return 0.0;
+        int lockCutoff = Math.max(15, m.twapWindowSeconds);
+        if (m.secondsRemaining <= lockCutoff) return 0.0;
+
+        OddsPair op = computeOdds(m);
+        double pWinNow = bet.direction() == Direction.UP
+                ? op.impliedProbA()
+                : (1.0 - op.impliedProbA());
+        if (pWinNow < 0.04) return 0.0;
+
+        double potentialPayout = bet.stakeSol() * bet.lockedOdds();
+        double cashOutSpread = 0.065; // 6.5% sportsbook cash-out margin protecting House Vault
+        double raw = potentialPayout * pWinNow * (1.0 - cashOutSpread);
+        double capped = Math.min(raw, potentialPayout * 0.90);
+        double rounded = Math.floor(capped * 10000.0) / 10000.0;
+        return rounded >= 0.005 ? rounded : 0.0;
+    }
+
     // ---------------------------------------------------------------------------------------
     // Step 1: Fat-tailed fair probability models
     // ---------------------------------------------------------------------------------------
