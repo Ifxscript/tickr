@@ -218,11 +218,15 @@ class TailPulseStore extends ChangeNotifier {
     return raw;
   }
 
+  bool _syncingMarkets = false;
+
   Future<void> _syncMarketsFromBackend() async {
+    if (_syncingMarkets) return;
+    _syncingMarkets = true;
     try {
       final resp = await http
           .get(Uri.parse('$_backendBaseUrl/markets'))
-          .timeout(const Duration(seconds: 4));
+          .timeout(const Duration(seconds: 15));
       if (resp.statusCode != 200) return;
       final list = jsonDecode(resp.body);
       if (list is! List || list.isEmpty) return;
@@ -454,6 +458,8 @@ class TailPulseStore extends ChangeNotifier {
       notifyListeners();
     } catch (_) {
       // Backend offline or starting up — keep running seamlessly on local engine.
+    } finally {
+      _syncingMarkets = false;
     }
   }
 
