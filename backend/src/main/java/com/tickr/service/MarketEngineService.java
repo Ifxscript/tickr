@@ -1131,75 +1131,71 @@ public class MarketEngineService {
     public UserSession signUpOrConnect(String walletAddress, String handle, String email) {
         if (walletAddress != null && walletAddress.trim().length() >= 32) {
             String addr = walletAddress.trim();
-            UserSession existing = users.get(addr);
-            if (existing != null) {
-                double liveBal = solana.getOnchainBalanceSol(addr);
-                double syncedBal = liveBal >= 0 ? liveBal : existing.balanceSol();
-                String nextHandle = (handle != null && !handle.isBlank())
-                        ? handle.trim()
-                        : existing.handle();
-                return saveUser(new UserSession(
-                        existing.walletAddress(),
-                        nextHandle,
-                        syncedBal,
-                        existing.wins(),
-                        existing.losses(),
-                        existing.netProfitSol(),
-                        existing.streak(),
-                        existing.bestStreak(),
-                        existing.joinedAt()
-                ));
+            if (!solana.isValidSolanaPublicKey(addr)) {
+                // Purge any legacy corrupted 33-byte address (e.g. old client random fallback)
+                // and fall through to provisioning a real 32-byte Privy Solana wallet.
+                users.remove(addr);
+                userRepo.deleteById(addr);
+            } else {
+                UserSession existing = users.get(addr);
+                if (existing != null) {
+                    double liveBal = solana.getOnchainBalanceSol(addr);
+                    double syncedBal = liveBal >= 0 ? liveBal : existing.balanceSol();
+                    String nextHandle = (handle != null && !handle.isBlank())
+                            ? handle.trim()
+                            : existing.handle();
+                    return saveUser(new UserSession(
+                            existing.walletAddress(),
+                            nextHandle,
+                            syncedBal,
+                            existing.wins(),
+                            existing.losses(),
+                            existing.netProfitSol(),
+                            existing.streak(),
+                            existing.bestStreak(),
+                            existing.joinedAt()
+                    ));
+                }
+                PrivyService.PrivyAccountResult privyAcct = privy.authenticateOrCreateUser(email, addr);
+                if (privyAcct.privyUserId() != null) privyUserIds.put(addr, privyAcct.privyUserId());
+                if (privyAcct.privyWalletId() != null) privyWalletIds.put(addr, privyAcct.privyWalletId());
+                double liveBal = Math.max(0.0, solana.getOnchainBalanceSol(addr));
+                String cleanHandle = (handle == null || handle.isBlank())
+                        ? "sol_" + addr.substring(0, 5).toLowerCase()
+                        : handle.trim();
+                return saveUser(new UserSession(addr, cleanHandle, liveBal, 0, 0, 0.0, 0, 0, Instant.now()));
             }
-            PrivyService.PrivyAccountResult privyAcct = privy.authenticateOrCreateUser(email, addr);
-            if (privyAcct.privyUserId() != null) privyUserIds.put(addr, privyAcct.privyUserId());
-            if (privyAcct.privyWalletId() != null) privyWalletIds.put(addr, privyAcct.privyWalletId());
-            double liveBal = Math.max(0.0, solana.getOnchainBalanceSol(addr));
-            String cleanHandle = (handle == null || handle.isBlank())
-                    ? "sol_" + addr.substring(0, 5).toLowerCase()
-                    : handle.trim();
-            return saveUser(new UserSession(addr, cleanHandle, liveBal, 0, 0, 0.0, 0, 0, Instant.now()));
         }
 
-        // Email / Google sign-in: ALWAYS reuse existing wallet for this email/handle before creating a new one!
+        // Email / Google sign-in: ALWAYS reuse existing VALID wallet for this email/handle!
+        // If an old corrupted non-32-byte wallet was ever saved, delete it and preserve the handle.
+        String recoveredHandle = (handle != null && !handle.isBlank()) ? handle.trim() : null;
         String cleanEmail = (email != null && email.contains("@")) ? email.trim().toLowerCase() : null;
         Optional<UserEntity> foundByEmail = cleanEmail != null
                 ? userRepo.findFirstByEmailIgnoreCase(cleanEmail)
                 : Optional.empty();
-        if (foundByEmail.isEmpty() && handle != null && !handle.isBlank()) {
-            // Recover previously funded wallet under this handle (e.g. before email column existed)
-            foundByEmail = userRepo.findFirstByHandleIgnoreCaseOrderByBalanceSolDesc(handle.trim());
+        if (foundByEmail.isEmpty() && recoveredHandle != null) {
+            foundByEmail = userRepo.findFirstByHandleIgnoreCaseOrderByBalanceSolDesc(recoveredHandle);
         }
         if (foundByEmail.isPresent()) {
             UserEntity prev = foundByEmail.get();
-            if (cleanEmail != null) userEmails.put(prev.walletAddress, cleanEmail);
-            double liveBal = solana.getOnchainBalanceSol(prev.walletAddress);
-            double syncedBal = liveBal >= 0 ? liveBal : prev.balanceSol;
-            return saveUser(new UserSession(
-                    prev.walletAddress,
-                    prev.handle,
-                    syncedBal,
-                    prev.wins,
-                    prev.losses,
-                    prev.netProfitSol,
-                    prev.streak,
-                    prev.bestStreak,
-                    Instant.ofEpochMilli(prev.joinedAtEpochMs)
-            ));
-        }
-
-        // First-time Email / Google user -> create ONE real Privy User + ONE real Privy Server Solana Wallet
-        PrivyService.PrivyAccountResult privyAcct = privy.authenticateOrCreateUser(cleanEmail, null);
-        // Check if this Privy userId already has a wallet stored
-        if (privyAcct.privyUserId() != null) {
-            Optional<UserEntity> byPrivy = userRepo.findFirstByPrivyUserId(privyAcct.privyUserId());
-            if (byPrivy.isPresent()) {
-                UserEntity prev = byPrivy.get();
+            if (!solana.isValidSolanaPublicKey(prev.walletAddress)) {
+                if (recoveredHandle == null && prev.handle != null && !prev.handle.isBlank()) {
+                    recoveredHandle = prev.handle;
+                }
+                users.remove(prev.walletAddress);
+                userEmails.remove(prev.walletAddress);
+                privyUserIds.remove(prev.walletAddress);
+                privyWalletIds.remove(prev.walletAddress);
+                userRepo.deleteById(prev.walletAddress);
+            } else {
                 if (cleanEmail != null) userEmails.put(prev.walletAddress, cleanEmail);
                 double liveBal = solana.getOnchainBalanceSol(prev.walletAddress);
+                double syncedBal = liveBal >= 0 ? liveBal : prev.balanceSol;
                 return saveUser(new UserSession(
                         prev.walletAddress,
                         prev.handle,
-                        liveBal >= 0 ? liveBal : prev.balanceSol,
+                        syncedBal,
                         prev.wins,
                         prev.losses,
                         prev.netProfitSol,
@@ -1209,6 +1205,34 @@ public class MarketEngineService {
                 ));
             }
         }
+
+        // First-time Email / Google user -> create ONE real Privy User + ONE real Privy Server Solana Wallet
+        PrivyService.PrivyAccountResult privyAcct = privy.authenticateOrCreateUser(cleanEmail, null);
+        // Check if this Privy userId already has a valid wallet stored
+        if (privyAcct.privyUserId() != null) {
+            Optional<UserEntity> byPrivy = userRepo.findFirstByPrivyUserId(privyAcct.privyUserId());
+            if (byPrivy.isPresent()) {
+                UserEntity prev = byPrivy.get();
+                if (!solana.isValidSolanaPublicKey(prev.walletAddress)) {
+                    users.remove(prev.walletAddress);
+                    userRepo.deleteById(prev.walletAddress);
+                } else {
+                    if (cleanEmail != null) userEmails.put(prev.walletAddress, cleanEmail);
+                    double liveBal = solana.getOnchainBalanceSol(prev.walletAddress);
+                    return saveUser(new UserSession(
+                            prev.walletAddress,
+                            prev.handle,
+                            liveBal >= 0 ? liveBal : prev.balanceSol,
+                            prev.wins,
+                            prev.losses,
+                            prev.netProfitSol,
+                            prev.streak,
+                            prev.bestStreak,
+                            Instant.ofEpochMilli(prev.joinedAtEpochMs)
+                    ));
+                }
+            }
+        }
         String addr = privyAcct.solanaAddress();
         if (privyAcct.privyUserId() != null) privyUserIds.put(addr, privyAcct.privyUserId());
         if (privyAcct.privyWalletId() != null) privyWalletIds.put(addr, privyAcct.privyWalletId());
@@ -1216,9 +1240,9 @@ public class MarketEngineService {
         UserSession existing = users.get(addr);
         if (existing != null) return existing;
         double liveBal = Math.max(0.0, solana.getOnchainBalanceSol(addr));
-        String cleanHandle = (handle == null || handle.isBlank())
+        String cleanHandle = (recoveredHandle == null || recoveredHandle.isBlank())
                 ? generateRandomHandle()
-                : handle.trim();
+                : recoveredHandle;
         return saveUser(new UserSession(addr, cleanHandle, liveBal, 0, 0, 0.0, 0, 0, Instant.now()));
     }
 

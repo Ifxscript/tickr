@@ -70,6 +70,7 @@ class TailPulseStore extends ChangeNotifier {
     });
     if (serverUser != null) {
       _hydrateUserFromServer(serverUser);
+      _persistSession();
     }
     await refreshOnchainBalance();
     await syncUserActivityFromBackend();
@@ -159,6 +160,7 @@ class TailPulseStore extends ChangeNotifier {
     });
     if (serverUser != null) {
       _hydrateUserFromServer(serverUser);
+      _persistSession();
     }
 
     // Pull real onchain Solana Devnet balance + persisted txs/bets/copy subs from backend
