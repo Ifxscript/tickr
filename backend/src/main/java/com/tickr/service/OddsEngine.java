@@ -19,6 +19,10 @@ public final class OddsEngine {
     private static final double MAX_ODDS = 10.0;
     public static final double LOCKED_SIDE_MAX_ODDS = 1.08;
 
+    /** Live CoinGecko #10 and #11 Solana memecoin market caps (updated on every CoinGecko sync). */
+    public static volatile double top10CutoffMcapUsd = 36_500_000.0;
+    public static volatile double top11CutoffMcapUsd = 26_700_000.0;
+
     private OddsEngine() {}
 
     public record OddsPair(double sideAOdds, double sideBOdds, double impliedProbA) {}
@@ -266,63 +270,55 @@ public final class OddsEngine {
 
     /**
      * Top 10 Race (#1-#100 across 24h / 7d / 30d):
-     * Factors CoinGecko rank + CoinGecko marketCapUsd cushion + liquidityUsd stability +
-     * timeframe + live 24h % momentum + 15m DEX buy/sell flow.
+     * Uses the LIVE CoinGecko #10 and #11 Market Cap cutoff gap (log-normal relative jump math)
+     * divided by timeframe-scaled volatility sigma * sqrt(days), plus live 24h momentum & DEX flow.
      *
-     * Entrenched high-mcap Top 10 coins (e.g. TRUMP, BONK, WIF, FARTCOIN) have 92%-98% stay
-     * probability over 24h (locking Yes), while bubble coins (#9-#12) have active two-way odds.
+     * Result: No free money on entrenched Top 10 defenders (#1-#9) or distant challengers (#11-#100)
+     * on 24h — any side with > 86% true probability automatically prices <= 1.08x and locks!
      */
     private static double computeSurvivalProb(MarketState m) {
         int rank = m.trendingRank > 0 ? m.trendingRank : 8;
-        boolean is24h = m.durationSeconds <= 86_400;
-        boolean is7d = !is24h && m.durationSeconds <= 604_800;
+        double days = Math.max(1.0, m.durationSeconds / 86_400.0);
 
-        // Live CoinGecko momentum & DEX order-flow signals
+        // Relative daily market-cap volatility (~20%/day baseline, higher if coin is actively swinging)
+        double coinDailyVol = clamp(0.18 + Math.abs(m.change24hPct) / 250.0, 0.18, 0.38);
+        double horizonVol = coinDailyVol * Math.sqrt(days);
+
+        // Live CoinGecko momentum & DEX buy/sell flow drift
         double mom24h = clamp(m.change24hPct / 50.0, -1.0, 1.0);
         double flowSig = computeOrderFlowSignal(m);
+        double drift = (mom24h * 0.14 + flowSig * 0.08) * Math.sqrt(days);
 
-        // CoinGecko Market Cap & Liquidity stability cushion (protects vault on entrenched blue-chips)
         double mcap = m.marketCapUsd;
-        double mcapCushion = 0.0;
-        if (mcap >= 500_000_000) mcapCushion = 0.14;
-        else if (mcap >= 200_000_000) mcapCushion = 0.11;
-        else if (mcap >= 100_000_000) mcapCushion = 0.08;
-        else if (mcap >= 50_000_000) mcapCushion = 0.05;
-        else if (mcap > 0 && mcap < 15_000_000) mcapCushion = -0.05;
-
-        double liqCushion = m.liquidityUsd >= 2_000_000 ? 0.04
-                : (m.liquidityUsd >= 500_000 ? 0.02 : -0.02);
+        double cut10 = Math.max(1_000_000.0, top10CutoffMcapUsd);
+        double cut11 = Math.max(1_000_000.0, top11CutoffMcapUsd);
 
         if (rank <= 10) {
-            // 24h base stay probability: #1-#7 are near-locks (90-97%); only #9-#10 are truly on the bubble.
-            double baseStay24h = switch (rank) {
-                case 1, 2 -> 0.97;
-                case 3, 4 -> 0.96;
-                case 5, 6 -> 0.94;
-                case 7 -> 0.91;
-                case 8 -> 0.87;
-                case 9 -> 0.80;
-                default -> 0.68; // #10 right on the bubble!
-            };
-            // Longer windows introduce real rotation risk, scaled by rank & mcap cushion
-            double tfDecay = is24h ? 0.0 : (is7d ? 0.07 : 0.17);
-            double dynamicShift = mom24h * 0.06 + flowSig * 0.03 + (mcapCushion + liqCushion) * (is24h ? 1.0 : 0.7);
-            return clamp(baseStay24h - tfDecay + dynamicShift, 0.42, 0.96);
+            // How far above #11's live CoinGecko market cap is this defender?
+            double logGap;
+            if (mcap > 0) {
+                // Even #10 has a real cushion if mcap > #11's mcap
+                logGap = Math.log(Math.max(mcap, cut11 * 0.95) / cut11);
+            } else {
+                // Fallback if CoinGecko mcap missing: rank-based cushion
+                logGap = (11 - rank) * 0.18;
+            }
+            // Also factor rank buffer (#1-#7 need multiple coins to pass them, not just #11)
+            double rankBuffer = Math.max(0, 10 - rank) * 0.12;
+            double z = (logGap + rankBuffer + drift) / horizonVol;
+            return clamp(normalCdf(z), 0.45, 0.985);
         } else {
-            // Challengers (#11-#100): breaking Top 10 requires bridging the CoinGecko market-cap gap
-            double baseBreak24h;
-            if (rank == 11) baseBreak24h = 0.28;
-            else if (rank == 12) baseBreak24h = 0.22;
-            else if (rank <= 15) baseBreak24h = 0.15;
-            else if (rank <= 25) baseBreak24h = 0.09;
-            else if (rank <= 45) baseBreak24h = 0.06;
-            else baseBreak24h = 0.04;
-
-            double tfMult = is24h ? 1.0 : (is7d ? 1.55 : 2.35);
-            // Only challengers with real mcap + strong 24h pump + buy flow get meaningful boost
-            double mcapPenalty = (mcap > 0 && mcap < 10_000_000) ? 0.65 : 1.0;
-            double momentumMult = 1.0 + clamp(mom24h * 0.35 + flowSig * 0.18, -0.35, 0.55);
-            return clamp(baseBreak24h * tfMult * mcapPenalty * momentumMult, 0.06, 0.45);
+            // Challenger (#11-#100): must jump above #10's live CoinGecko market cap
+            double logGapNeeded;
+            if (mcap > 0) {
+                logGapNeeded = Math.log(Math.max(cut10, mcap * 1.02) / mcap);
+            } else {
+                logGapNeeded = 0.25 + (rank - 11) * 0.10;
+            }
+            // Extra rank hurdle: #15 has to pass 5 other coins, not just #10
+            double rankHurdle = Math.max(0, rank - 11) * 0.08;
+            double z = (-logGapNeeded - rankHurdle + drift) / horizonVol;
+            return clamp(normalCdf(z), 0.04, 0.42);
         }
     }
 

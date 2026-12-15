@@ -498,7 +498,11 @@ public class MarketEngineService {
                     existing.currentPriceUsd = t.priceUsd();
                     existing.change24hPct = t.change24hPct();
                     existing.liquidityUsd = t.liquidityUsd();
-                    if (t.marketCapUsd() > 0) existing.marketCapUsd = t.marketCapUsd();
+                    if (t.marketCapUsd() > 0) {
+                        existing.marketCapUsd = t.marketCapUsd();
+                        if (rank == 10) OddsEngine.top10CutoffMcapUsd = t.marketCapUsd();
+                        if (rank == 11) OddsEngine.top11CutoffMcapUsd = t.marketCapUsd();
+                    }
                     if (t.totalSupply() > 0) existing.totalSupply = t.totalSupply();
                     if (t.circulatingSupply() > 0) existing.circulatingSupply = t.circulatingSupply();
                     existing.lockedSupply = Math.max(0.0, t.lockedSupply());
