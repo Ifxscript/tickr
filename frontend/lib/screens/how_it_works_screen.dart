@@ -1,13 +1,14 @@
 import 'package:flutter/material.dart';
-import 'package:shadcn_ui/shadcn_ui.dart';
 import '../state/tailpulse_store.dart';
 import '../theme/tailpulse_theme.dart';
+import '../widgets/house_vault_sheet.dart';
 import '../widgets/onboarding_sheets.dart';
 import '../widgets/shared_components.dart';
 
-/// Dedicated full-page "How It Works" guide for tickr.
-/// Includes crisp, theme-aware in-app visual previews of every core flow:
-/// Sign-In, Singles, Multi-Leg Combos, CoinGecko TWAP & Dynamic Odds, House Vault (tLP), and Auto-Copy.
+/// Dedicated full-page "How It Works" documentation & visual walkthrough for tickr.
+/// Uses real full-mobile screenshots of the live app paired with a complete, accurate
+/// breakdown of tickr.'s Fixed-Odds House Vault, CoinGecko Onchain TWAP Oracle,
+/// Multi-Leg Combos, Quantitative Odds Engine, tLP Vault, and Auto-Copy Leaderboard.
 class HowItWorksScreen extends StatelessWidget {
   const HowItWorksScreen({
     super.key,
@@ -24,18 +25,18 @@ class HowItWorksScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.tp;
     final width = MediaQuery.sizeOf(context).width;
-    final isDesktop = width >= 860;
+    final isDesktop = width >= 880;
     final hPad = isDesktop ? 28.0 : 16.0;
 
     return SingleChildScrollView(
-      padding: EdgeInsets.fromLTRB(hPad, 16, hPad, 32),
+      padding: EdgeInsets.fromLTRB(hPad, 16, hPad, 36),
       child: Center(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 1040),
+          constraints: const BoxConstraints(maxWidth: 1080),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // Back row
+              // Back link
               Align(
                 alignment: Alignment.centerLeft,
                 child: InkWell(
@@ -63,131 +64,217 @@ class HowItWorksScreen extends StatelessWidget {
               ),
               const SizedBox(height: 16),
 
-              // Hero Header
+              // Editorial Hero
               Text(
                 'How tickr. works',
                 style: TextStyle(
-                  fontSize: isDesktop ? 36 : 28,
+                  fontSize: isDesktop ? 38 : 28,
                   fontWeight: FontWeight.w800,
                   color: c.textPrimary,
-                  letterSpacing: -0.9,
-                  height: 1.1,
+                  letterSpacing: -1.0,
+                  height: 1.08,
                 ),
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 12),
               ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 660),
+                constraints: const BoxConstraints(maxWidth: 740),
                 child: Text(
-                  'Fixed-odds Solana memecoin predictions powered by live CoinGecko onchain data. Every winning ticket is paid automatically from the onchain House Vault.',
+                  'tickr. is a fixed-odds Solana memecoin prediction arena powered by live CoinGecko Onchain data. Instead of thin user-vs-user orderbooks where bets sit unfilled, every Single and Multi-Leg Combo locks real odds immediately against our onchain Solana House Liquidity Vault.',
                   style: TextStyle(
                     fontSize: isDesktop ? 15.5 : 14,
                     color: c.textSecondary,
-                    height: 1.5,
+                    height: 1.55,
                   ),
                 ),
               ),
-              const SizedBox(height: 28),
+              const SizedBox(height: 20),
 
-              // Step 1: Sign In & Free Devnet SOL
-              _GuideSection(
+              // Architecture Quick-Facts Strip
+              Container(
+                padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 16),
+                decoration: BoxDecoration(
+                  color: c.card,
+                  borderRadius: BorderRadius.circular(18),
+                ),
+                child: Wrap(
+                  spacing: 24,
+                  runSpacing: 12,
+                  children: [
+                    _factPill(c, 'SETTLEMENT', 'Onchain Solana Devnet + CoinGecko TWAP'),
+                    _factPill(c, 'MODEL', 'Fixed-Odds vs. House Vault (up to 50x Combos)'),
+                    _factPill(c, 'WALLETS', 'Privy Google/Email Embedded + Phantom / Solflare'),
+                    _factPill(c, 'LP YIELD', 'Permissionless tLP Vault (80% of house edge)'),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 24),
+
+              // 01. Sign In & Real Devnet SOL Wallet
+              _ScreenshotSection(
                 isDesktop: isDesktop,
                 step: '01',
-                title: 'Sign in & claim free Devnet SOL',
-                body:
-                    'Log in with Google or Email (Privy creates a real non-custodial Solana embedded wallet for you in seconds) or connect Phantom / Solflare. Tap Request Faucet SOL anytime to top up your Devnet balance and start placing onchain bets.',
-                bullets: const [
-                  'Real Solana Devnet wallets & verifiable transactions',
-                  'Random anonymous trading handle — edit anytime in Profile',
-                  'Zero gas headaches — instant 1-tap confirmation modal',
+                tag: 'ONBOARDING & WALLETS',
+                title: 'Sign in with Google, Email, or Phantom — get a real Solana wallet',
+                summary:
+                    'You never need to leave your browser or manually manage seed phrases to start trading. Signing in with Google or Email via Privy provisions a real non-custodial Solana Devnet wallet tied to your account, or you can connect Phantom / Solflare directly.',
+                details: const [
+                  _DetailPoint(
+                    'Anonymous Trading Handle',
+                    'New email/Google accounts receive a random trading handle (never exposing your Gmail name) that you can customize anytime from Profile.',
+                  ),
+                  _DetailPoint(
+                    'Free Devnet SOL Faucet',
+                    'Tap Request Faucet SOL from your account menu or Profile to claim test SOL on Solana Devnet. All bets and payouts execute real verifiable onchain transfers.',
+                  ),
+                  _DetailPoint(
+                    'Session & Route Persistence',
+                    'Your login session and active market route persist across refreshes and Google OAuth redirects so you return right to the market you were trading.',
+                  ),
                 ],
-                visual: _buildSignInMockup(c),
+                screenshotAsset: 'assets/screenshots/01_signin.png',
+                screenshotCaption: 'Mobile Sign-In sheet (Google, Email OTP, or Solana Wallet)',
               ),
               const SizedBox(height: 20),
 
-              // Step 2: Singles Across 6 Market Types
-              _GuideSection(
+              // 02. Live Markets & 6 Prediction Types
+              _ScreenshotSection(
                 isDesktop: isDesktop,
                 reverseOnDesktop: true,
                 step: '02',
-                title: 'Trade Singles across 6 live market types',
-                body:
-                    'Go beyond simple price bets. Pick Up/Down (5m & 15m), Head-to-Head Battles (e.g. WIF vs BONK), DEX Swap Flow (Buys vs Sells), 1h Price Breakout Targets, 1h Volume Surges, or the CoinGecko Top 10 Race (24h, 7d, 30d).',
-                bullets: const [
-                  'Signal Green = Up / Yes / Buys · Signal Red = Down / No / Sells',
-                  'Select your stake (0.1 / 0.5 / 1.0 SOL) then Review & Sign',
-                  'Close active Single positions early before the TWAP lock window',
+                tag: '6 LIVE MARKET TYPES',
+                title: 'Browse deduplicated Solana memecoins across 6 market formats',
+                summary:
+                    'Every market on tickr. is seeded and continuously priced from CoinGecko’s Solana Onchain API (live DEX pools across Raydium, Orca, Meteora, and PumpSwap). Every tab is strictly deduplicated so each token appears once cleanly.',
+                details: const [
+                  _DetailPoint(
+                    'Up / Down (5m & 15m Singles)',
+                    'Predict whether a memecoin closes above or below its round entry price. Green = Up / Yes / Buys; Red = Down / No / Sells.',
+                  ),
+                  _DetailPoint(
+                    'Battles, Flow, Targets & Volume',
+                    'Go beyond price direction: Head-to-Head % gain Battles (e.g. WIF vs BONK), 15m DEX Swap Flow (more Buys than Sells), 1h Price Breakout Targets, and 1h Volume Surges.',
+                  ),
+                  _DetailPoint(
+                    'Instant Search & Filtering',
+                    'Filter by All, Live, Up/Down, Battles, Flow, Targets, Top 10, Volume, or Verified liquidity pools — or search any Solana ticker or mint address.',
+                  ),
                 ],
-                visual: _buildSingleCardMockup(c),
+                screenshotAsset: 'assets/screenshots/00_home.png',
+                screenshotCaption: 'Live Singles feed with real-time price sparklines & fixed odds',
               ),
               const SizedBox(height: 20),
 
-              // Step 3: Multi-Leg Combos up to 50x
-              _GuideSection(
+              // 03. Inside the Arena: TWAP Oracle, Review & Sign, Early Close
+              _ScreenshotSection(
                 isDesktop: isDesktop,
                 step: '03',
-                title: 'Stack Multi-Leg Combos up to 50x',
-                body:
-                    'Open the Combo tab to build parlays across 1h, 24h, 7d, and 30d markets. Tap any odds button to add a leg straight to your Combo Slip, or tap a coin row to explore all timeframes and prop markets for that token.',
-                bullets: const [
-                  'Combine 2 to 6 legs — odds multiply automatically up to 50x',
-                  'Strictly 1h+ markets so legs never expire while you build',
-                  'One single onchain stake settles automatically once all legs finish',
+                tag: 'ARENA & ANTI-MANIPULATION TWAP',
+                title: 'Review & Sign every order — settled by Final-Window TWAP',
+                summary:
+                    'Tapping any market opens its full Trading Arena with live entry vs. spot price, real-time CoinGecko liquidity & token fundamentals, and a focused trade panel pinned at the bottom.',
+                details: const [
+                  _DetailPoint(
+                    'Select-Then-Confirm Order Flow',
+                    'Choose your direction (Up/Down), pick your SOL stake (0.1 / 0.5 / 1.0 SOL) to preview exact locked payout, then tap Review & Sign to confirm before any SOL leaves your wallet.',
+                  ),
+                  _DetailPoint(
+                    'Final-Window TWAP Settlement',
+                    'In the closing window of every round (highlighted as TWAP BAND on the chart), tickr. averages multiple live Solana DEX ticks instead of a single spot print — defeating last-second manipulation wicks.',
+                  ),
+                  _DetailPoint(
+                    'Early Close Before TWAP Lock',
+                    'Changed your mind mid-round? Active Single positions can be closed early before the TWAP lock window, returning 98% of your SOL stake directly from the House Vault.',
+                  ),
                 ],
-                visual: _buildComboSlipMockup(c),
+                screenshotAsset: 'assets/screenshots/02_arena.png',
+                screenshotCaption: 'Live WIF Up or Down 5m Arena with TWAP band & Review & Sign panel',
               ),
               const SizedBox(height: 20),
 
-              // Step 4: Dynamic Odds & CoinGecko TWAP Settlement
-              _GuideSection(
+              // 04. Multi-Leg Combos up to 50x
+              _ScreenshotSection(
                 isDesktop: isDesktop,
                 reverseOnDesktop: true,
                 step: '04',
-                title: 'Live dynamic odds & anti-manipulation TWAP',
-                body:
-                    'Odds update every second using live CoinGecko market cap cutoffs, realized tick volatility, 15m DEX buy/sell flow, and pool exposure. Obvious heavy favorites (<= 1.08x) auto-lock to keep markets fair.',
-                bullets: const [
-                  'Final-window TWAP averages live DEX ticks to defeat last-second wicks',
-                  'Per-round liability caps scale directly to CoinGecko pool liquidity',
-                  'Every settled round includes verifiable onchain transaction proof',
+                tag: 'PARLAYS UP TO 50X',
+                title: 'Stack 2 to 6 legs in the dedicated Combo Builder',
+                summary:
+                    'The Combo tab works like a real sportsbook parlay builder. Every Combo leg is strictly 1h or 24h+ (5m/15m rounds are Singles-only) so your legs never expire while you build your ticket.',
+                details: const [
+                  _DetailPoint(
+                    'Tap Odds to Add · Tap Coin for All Props',
+                    'Tapping any odds button toggles that leg straight into your floating Combo Slip. Tapping a coin row opens its dedicated Combo Markets view showing all 1h, 24h, 7d, and 30d props for that token.',
+                  ),
+                  _DetailPoint(
+                    'Multiplicative Locked Payouts (Up to 50x)',
+                    'Each leg’s odds lock at submission and multiply together (capped at 50x). You sign one single Devnet SOL transaction for the entire ticket.',
+                  ),
+                  _DetailPoint(
+                    'Automatic Per-Leg Settlement',
+                    'Track every leg live (✓ Won / ✕ Lost / • Open) inside the Bets tab. When all legs win, the House Vault automatically transfers your full SOL payout onchain.',
+                  ),
                 ],
-                visual: _buildTwapChartMockup(c),
+                screenshotAsset: 'assets/screenshots/03_combo.jpg',
+                screenshotCaption: 'Multi-leg Combo tab with live 50.00x floating slip builder',
               ),
               const SizedBox(height: 20),
 
-              // Step 5: House Liquidity Vault (tLP)
-              _GuideSection(
+              // 05. CoinGecko Top 10 Race & Quantitative Odds Engine
+              _ScreenshotSection(
                 isDesktop: isDesktop,
                 step: '05',
-                title: 'Back the House Vault & earn SOL yield',
-                body:
-                    'Instead of waiting for thin user-vs-user pools, winners are paid instantly from the tickr. House Liquidity Vault. Anyone can deposit SOL into the Vault to mint tLP shares and earn 80% of the house edge.',
-                bullets: const [
-                  'Fixed odds locked at bet confirmation — zero slippage',
-                  'Share price grows automatically as rounds settle',
-                  'Transparent onchain Vault address with anti-frontrun cooldown',
+                tag: 'COINGECKO TOP 10 & VAULT-SAFE ODDS',
+                title: 'Quantitative dynamic odds built to protect both traders & the Vault',
+                summary:
+                    'The Top 10 tab tracks the top 100 Solana memecoins on CoinGecko across 24h, 7d, and 30d windows: Top 10 Defenders ("Stays Top 10?") vs. #11–#100 Challengers ("Breaks into Top 10?").',
+                details: const [
+                  _DetailPoint(
+                    'Live #10 / #11 Market Cap Cutoff Math',
+                    'Odds aren’t static guesses. Our OddsEngine computes the exact log-normal gap to the live CoinGecko #10 and #11 Market Cap cutoffs, scaled by realized tick volatility, 24h momentum, and 15m DEX buy/sell flow.',
+                  ),
+                  _DetailPoint(
+                    'Heavy-Favorite Auto-Locks (<= 1.08x)',
+                    'Entrenched Top 10 leaders on 24h (and distant challengers on No) automatically lock their obvious side so nobody can farm free vault payouts — keeping only real upset odds open.',
+                  ),
+                  _DetailPoint(
+                    'Anti-Whale & Anti-Sybil Liability Caps',
+                    'Every round enforces a wallet-agnostic net liability cap scaled directly to CoinGecko pool liquidity (0.35 SOL for < \$100K pools up to 10 SOL for >= \$2M pools) plus dynamic exposure shading.',
+                  ),
                 ],
-                visual: _buildVaultMockup(c),
+                screenshotAsset: 'assets/screenshots/04_top10.jpg',
+                screenshotCaption: 'CoinGecko Top 10 Race with ranked Defenders, Challengers & Locked sides',
               ),
               const SizedBox(height: 20),
 
-              // Step 6: Leaderboard & Auto-Copy
-              _GuideSection(
+              // 06. House Vault (tLP) & Onchain Leaderboard Auto-Copy
+              _ScreenshotSection(
                 isDesktop: isDesktop,
                 reverseOnDesktop: true,
                 step: '06',
-                title: 'Climb the Leaderboard & Auto-Copy top traders',
-                body:
-                    'Every trader on the Rank tab is a real onchain account tracked by Net SOL P&L, Win Rate, and Streaks. Tap the Copy icon on any top predictor to mirror their calls automatically.',
-                bullets: const [
-                  'Set your own fixed SOL per copied call & max daily cap',
-                  '5% performance share on winning copies — 0% fee on losses',
-                  'Inspect any trader’s full open & closed history before copying',
+                tag: 'HOUSE VAULT (tLP) & AUTO-COPY',
+                title: 'Earn yield as a Vault LP or Auto-Copy top onchain traders',
+                summary:
+                    'Every user on the Leaderboard is a real onchain account — zero fake bots or seeded profiles. You can either copy the best predictors or become the house yourself by funding the shared SOL Liquidity Vault.',
+                details: const [
+                  _DetailPoint(
+                    'Permissionless House Vault (tLP)',
+                    'Open the Vault modal anytime from the header or menu to deposit SOL and mint tLP shares. LPs back fixed-odds Singles & Combos and earn 80% of the house edge as rounds settle (with an anti-frontrun withdrawal cooldown).',
+                  ),
+                  _DetailPoint(
+                    'Transparent Onchain Rankings',
+                    'Sort real traders by Net SOL P&L, Win Rate, or Copiers, and tap any trader card to inspect their live balance, equity curve, open positions, and closed history.',
+                  ),
+                  _DetailPoint(
+                    '1-Tap Auto-Copy (5% Profit Share / 0% on Losses)',
+                    'Tap the Copy icon on any trader card, set your SOL per call and daily cap, and mirror their future predictions automatically — paying 5% only on winning copies.',
+                  ),
                 ],
-                visual: _buildLeaderboardMockup(c),
+                screenshotAsset: 'assets/screenshots/05_leaderboard.png',
+                screenshotCaption: 'Real onchain Leaderboard cards with Net SOL P&L & Auto-Copy',
               ),
               const SizedBox(height: 28),
 
-              // Bottom CTA Banner
+              // Bottom Action Card
               Container(
                 padding: EdgeInsets.all(isDesktop ? 28 : 20),
                 decoration: BoxDecoration(
@@ -204,7 +291,7 @@ class HowItWorksScreen extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Ready to make your first call?',
+                          'Ready to try tickr. on Solana Devnet?',
                           style: TextStyle(
                             fontSize: 19,
                             fontWeight: FontWeight.w800,
@@ -214,7 +301,7 @@ class HowItWorksScreen extends StatelessWidget {
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          'Claim free Solana Devnet SOL and place a Single or Combo in under 15 seconds.',
+                          'Claim free test SOL, place a Single or 50x Combo, or back the House Vault.',
                           style: TextStyle(fontSize: 13, color: c.textSecondary),
                         ),
                       ],
@@ -224,17 +311,32 @@ class HowItWorksScreen extends StatelessWidget {
                       runSpacing: 10,
                       children: [
                         OutlinedButton(
-                          onPressed: onOpenCombo,
+                          onPressed: () => showHouseVaultSheet(context, store: store),
                           style: OutlinedButton.styleFrom(
                             foregroundColor: c.textPrimary,
                             side: BorderSide(color: c.border),
-                            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
+                            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(12),
                             ),
                           ),
                           child: const Text(
-                            'Explore Combos',
+                            'Open House Vault',
+                            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                          ),
+                        ),
+                        OutlinedButton(
+                          onPressed: onOpenCombo,
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: c.textPrimary,
+                            side: BorderSide(color: c.border),
+                            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                          ),
+                          child: const Text(
+                            'Build a Combo',
                             style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
                           ),
                         ),
@@ -278,569 +380,27 @@ class HowItWorksScreen extends StatelessWidget {
     );
   }
 
-  // ── Visual Preview Cards (Crisp Retina UI Mockups) ──
-
-  Widget _buildSignInMockup(TailPulseColors c) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: c.chrome,
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              const TickrLogo(size: 20),
-              const SizedBox(width: 8),
-              Text(
-                'Sign in to start trading',
-                style: TextStyle(
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.w800,
-                  color: c.textPrimary,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Container(
-            padding: const EdgeInsets.symmetric(vertical: 10),
-            decoration: BoxDecoration(
-              color: c.textPrimary,
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Center(
-              child: Text(
-                'Continue with Google',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                  color: c.canvas,
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: 8),
-          Container(
-            padding: const EdgeInsets.symmetric(vertical: 10),
-            decoration: BoxDecoration(
-              color: c.subtle,
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Center(
-              child: Text(
-                'Continue with Email / Phantom',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: c.textPrimary,
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: 10),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                'Devnet Balance',
-                style: TailPulseTheme.mono(fontSize: 11, color: c.textTertiary),
-              ),
-              Text(
-                '2.00 SOL · Faucet Ready',
-                style: TailPulseTheme.mono(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w700,
-                  color: c.signalGreen,
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildSingleCardMockup(TailPulseColors c) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: c.chrome,
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'WIF · Up/Down 5m',
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w800,
-                      color: c.textPrimary,
-                    ),
-                  ),
-                  Text(
-                    'Raydium · \$3.16M Liq',
-                    style: TextStyle(fontSize: 11, color: c.textTertiary),
-                  ),
-                ],
-              ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: c.subtle,
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Text(
-                  '● 03:42',
-                  style: TailPulseTheme.mono(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                    color: c.signalGreen,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.baseline,
-            textBaseline: TextBaseline.alphabetic,
-            children: [
-              Text(
-                '\$0.11280',
-                style: TailPulseTheme.mono(
-                  fontSize: 22,
-                  fontWeight: FontWeight.w800,
-                  color: c.textPrimary,
-                ),
-              ),
-              const SizedBox(width: 8),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                decoration: BoxDecoration(
-                  color: c.signalGreenTint,
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Text(
-                  '+1.42%',
-                  style: TailPulseTheme.mono(
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.w700,
-                    color: c.signalGreen,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(
-                child: Container(
-                  height: 36,
-                  decoration: BoxDecoration(
-                    color: c.signalGreen,
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: Center(
-                    child: Text(
-                      '▲ Up 1.76x',
-                      style: TailPulseTheme.mono(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w800,
-                        color: c.onSignalGreen,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 6),
-              Expanded(
-                child: Container(
-                  height: 36,
-                  decoration: BoxDecoration(
-                    color: c.signalRed,
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: Center(
-                    child: Text(
-                      '▼ Down 2.09x',
-                      style: TailPulseTheme.mono(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w800,
-                        color: c.onSignalRed,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildComboSlipMockup(TailPulseColors c) {
-    Widget legRow(String title, String odds, bool isUp) {
-      return Padding(
-        padding: const EdgeInsets.symmetric(vertical: 4),
-        child: Row(
-          children: [
-            Icon(
-              Icons.check_circle_rounded,
-              size: 14,
-              color: isUp ? c.signalGreen : c.signalRed,
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                title,
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: c.textPrimary,
-                ),
-              ),
-            ),
-            Text(
-              odds,
-              style: TailPulseTheme.mono(
-                fontSize: 12,
-                fontWeight: FontWeight.w800,
-                color: isUp ? c.signalGreen : c.signalRed,
-              ),
-            ),
-          ],
-        ),
-      );
-    }
-
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: c.chrome,
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Row(
-                children: [
-                  Icon(LucideIcons.layers, size: 15, color: c.signalGreen),
-                  const SizedBox(width: 6),
-                  Text(
-                    '3-Leg Combo Slip',
-                    style: TextStyle(
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w800,
-                      color: c.textPrimary,
-                    ),
-                  ),
-                ],
-              ),
-              Text(
-                '14.20x',
-                style: TailPulseTheme.mono(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w800,
-                  color: c.signalGreen,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-            decoration: BoxDecoration(
-              color: c.subtle,
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Column(
-              children: [
-                legRow('WIF Up (1h)', '1.88x', true),
-                legRow('BONK Vol > \$5M (1h)', '2.15x', true),
-                legRow('BOME Breaks Top 10 (7d)', '3.51x', true),
-              ],
-            ),
-          ),
-          const SizedBox(height: 10),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                'Stake 0.50 SOL',
-                style: TailPulseTheme.mono(fontSize: 11.5, color: c.textTertiary),
-              ),
-              Text(
-                'To win 7.10 SOL',
-                style: TailPulseTheme.mono(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w800,
-                  color: c.signalGreen,
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildTwapChartMockup(TailPulseColors c) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: c.chrome,
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                'CoinGecko Onchain TWAP',
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w800,
-                  color: c.textPrimary,
-                ),
-              ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                decoration: BoxDecoration(
-                  color: c.signalGreenTint,
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: Text(
-                  'TWAP BAND',
-                  style: TailPulseTheme.mono(
-                    fontSize: 9.5,
-                    fontWeight: FontWeight.w800,
-                    color: c.signalGreen,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          SizedBox(
-            height: 68,
-            child: CustomPaint(
-              painter: _MockTwapPainter(
-                lineColor: c.signalGreen,
-                bandColor: c.signalGreen.withValues(alpha: 0.14),
-                gridColor: c.border,
-              ),
-            ),
-          ),
-          const SizedBox(height: 10),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                'Realized Vol + DEX Flow',
-                style: TailPulseTheme.mono(fontSize: 10.5, color: c.textTertiary),
-              ),
-              Text(
-                'Heavy Favorites Auto-Lock',
-                style: TailPulseTheme.mono(
-                  fontSize: 10.5,
-                  fontWeight: FontWeight.w700,
-                  color: c.textSecondary,
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildVaultMockup(TailPulseColors c) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: c.chrome,
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Icon(Icons.account_balance_outlined, size: 17, color: c.textPrimary),
-              const SizedBox(width: 8),
-              Text(
-                'House Liquidity Vault (tLP)',
-                style: TextStyle(
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.w800,
-                  color: c.textPrimary,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              Expanded(
-                child: _miniStat(c, 'SHARE PRICE', '1.042 SOL', false),
-              ),
-              Expanded(
-                child: _miniStat(c, 'LP EDGE SHARE', '80%', true),
-              ),
-              Expanded(
-                child: _miniStat(c, 'SETTLEMENT', 'Instant', false),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Container(
-            height: 36,
-            decoration: BoxDecoration(
-              color: c.signalGreen,
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Center(
-              child: Text(
-                'Deposit SOL · Mint tLP',
-                style: TailPulseTheme.mono(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w800,
-                  color: c.onSignalGreen,
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildLeaderboardMockup(TailPulseColors c) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: c.chrome,
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: c.signalGreen,
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Text(
-                  '#1',
-                  style: TailPulseTheme.mono(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w800,
-                    color: c.onSignalGreen,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'sol_hawk_714',
-                      style: TextStyle(
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w800,
-                        color: c.textPrimary,
-                      ),
-                    ),
-                    Text(
-                      '68% win · 5W streak · 14 copiers',
-                      style: TextStyle(fontSize: 11, color: c.textTertiary),
-                    ),
-                  ],
-                ),
-              ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-                decoration: BoxDecoration(
-                  color: c.subtle,
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(Icons.copy_all_rounded, size: 13, color: c.signalGreen),
-                    const SizedBox(width: 4),
-                    Text(
-                      'Copy',
-                      style: TailPulseTheme.mono(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                        color: c.textPrimary,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                '+18.45 SOL',
-                style: TailPulseTheme.mono(
-                  fontSize: 20,
-                  fontWeight: FontWeight.w800,
-                  color: c.signalGreen,
-                ),
-              ),
-              Text(
-                '5% profit share · 0% on losses',
-                style: TailPulseTheme.mono(fontSize: 10.5, color: c.textTertiary),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _miniStat(TailPulseColors c, String label, String val, bool green) {
+  Widget _factPill(TailPulseColors c, String label, String value) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
       children: [
         Text(
           label,
-          style: TailPulseTheme.mono(fontSize: 9, color: c.textTertiary),
+          style: TailPulseTheme.mono(
+            fontSize: 9.5,
+            fontWeight: FontWeight.w700,
+            color: c.signalGreen,
+            letterSpacing: 0.7,
+          ),
         ),
         const SizedBox(height: 2),
         Text(
-          val,
-          style: TailPulseTheme.mono(
+          value,
+          style: TextStyle(
             fontSize: 12.5,
-            fontWeight: FontWeight.w800,
-            color: green ? c.signalGreen : c.textPrimary,
+            fontWeight: FontWeight.w600,
+            color: c.textPrimary,
           ),
         ),
       ],
@@ -848,23 +408,33 @@ class HowItWorksScreen extends StatelessWidget {
   }
 }
 
-class _GuideSection extends StatelessWidget {
-  const _GuideSection({
+class _DetailPoint {
+  const _DetailPoint(this.heading, this.description);
+  final String heading;
+  final String description;
+}
+
+class _ScreenshotSection extends StatelessWidget {
+  const _ScreenshotSection({
     required this.isDesktop,
     required this.step,
+    required this.tag,
     required this.title,
-    required this.body,
-    required this.bullets,
-    required this.visual,
+    required this.summary,
+    required this.details,
+    required this.screenshotAsset,
+    required this.screenshotCaption,
     this.reverseOnDesktop = false,
   });
 
   final bool isDesktop;
   final String step;
+  final String tag;
   final String title;
-  final String body;
-  final List<String> bullets;
-  final Widget visual;
+  final String summary;
+  final List<_DetailPoint> details;
+  final String screenshotAsset;
+  final String screenshotCaption;
   final bool reverseOnDesktop;
 
   @override
@@ -874,62 +444,90 @@ class _GuideSection extends StatelessWidget {
     final copyCol = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          'STEP $step',
-          style: TailPulseTheme.mono(
-            fontSize: 11,
-            fontWeight: FontWeight.w800,
-            color: c.signalGreen,
-            letterSpacing: 0.8,
-          ),
+        Row(
+          children: [
+            Text(
+              'STEP $step',
+              style: TailPulseTheme.mono(
+                fontSize: 11,
+                fontWeight: FontWeight.w800,
+                color: c.signalGreen,
+                letterSpacing: 0.8,
+              ),
+            ),
+            const SizedBox(width: 10),
+            Text(
+              tag,
+              style: TailPulseTheme.mono(
+                fontSize: 10.5,
+                fontWeight: FontWeight.w600,
+                color: c.textTertiary,
+                letterSpacing: 0.5,
+              ),
+            ),
+          ],
         ),
-        const SizedBox(height: 6),
+        const SizedBox(height: 8),
         Text(
           title,
           style: TextStyle(
-            fontSize: isDesktop ? 21 : 18,
+            fontSize: isDesktop ? 22 : 19,
             fontWeight: FontWeight.w800,
             color: c.textPrimary,
             letterSpacing: -0.4,
             height: 1.2,
           ),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 10),
         Text(
-          body,
+          summary,
           style: TextStyle(
             fontSize: 13.5,
             color: c.textSecondary,
-            height: 1.5,
+            height: 1.55,
           ),
         ),
-        const SizedBox(height: 12),
-        for (final b in bullets)
+        const SizedBox(height: 16),
+        for (final pt in details)
           Padding(
-            padding: const EdgeInsets.only(bottom: 5),
+            padding: const EdgeInsets.only(bottom: 12),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Padding(
-                  padding: const EdgeInsets.only(top: 5),
+                  padding: const EdgeInsets.only(top: 6),
                   child: Container(
-                    width: 5,
-                    height: 5,
+                    width: 6,
+                    height: 6,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
                       color: c.signalGreen,
                     ),
                   ),
                 ),
-                const SizedBox(width: 9),
+                const SizedBox(width: 10),
                 Expanded(
-                  child: Text(
-                    b,
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      color: c.textPrimary,
-                      height: 1.4,
-                    ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        pt.heading,
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w700,
+                          color: c.textPrimary,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        pt.description,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          color: c.textSecondary,
+                          height: 1.45,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ],
@@ -938,95 +536,76 @@ class _GuideSection extends StatelessWidget {
       ],
     );
 
+    final phoneFrame = Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          constraints: BoxConstraints(
+            maxWidth: isDesktop ? 270 : 300,
+          ),
+          padding: const EdgeInsets.all(6),
+          decoration: BoxDecoration(
+            color: c.chrome,
+            borderRadius: BorderRadius.circular(28),
+            border: Border.all(color: c.border.withValues(alpha: 0.7), width: 1.2),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.4),
+                blurRadius: 24,
+                offset: const Offset(0, 12),
+              ),
+            ],
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(22),
+            child: Image.asset(
+              screenshotAsset,
+              fit: BoxFit.fitWidth,
+              filterQuality: FilterQuality.medium,
+            ),
+          ),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          screenshotCaption,
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            fontSize: 11.5,
+            color: c.textTertiary,
+          ),
+        ),
+      ],
+    );
+
     return Container(
-      padding: EdgeInsets.all(isDesktop ? 24 : 18),
+      padding: EdgeInsets.all(isDesktop ? 28 : 18),
       decoration: BoxDecoration(
         color: c.card,
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(22),
       ),
       child: isDesktop
           ? Row(
               crossAxisAlignment: CrossAxisAlignment.center,
               children: reverseOnDesktop
                   ? [
-                      Expanded(flex: 5, child: visual),
-                      const SizedBox(width: 28),
+                      Expanded(flex: 4, child: Center(child: phoneFrame)),
+                      const SizedBox(width: 32),
                       Expanded(flex: 6, child: copyCol),
                     ]
                   : [
                       Expanded(flex: 6, child: copyCol),
-                      const SizedBox(width: 28),
-                      Expanded(flex: 5, child: visual),
+                      const SizedBox(width: 32),
+                      Expanded(flex: 4, child: Center(child: phoneFrame)),
                     ],
             )
           : Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 copyCol,
-                const SizedBox(height: 16),
-                visual,
+                const SizedBox(height: 18),
+                Center(child: phoneFrame),
               ],
             ),
     );
   }
-}
-
-class _MockTwapPainter extends CustomPainter {
-  _MockTwapPainter({
-    required this.lineColor,
-    required this.bandColor,
-    required this.gridColor,
-  });
-
-  final Color lineColor;
-  final Color bandColor;
-  final Color gridColor;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final bandX = size.width * 0.72;
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        Rect.fromLTWH(bandX, 0, size.width - bandX, size.height),
-        const Radius.circular(8),
-      ),
-      Paint()..color = bandColor,
-    );
-
-    final dashY = size.height * 0.62;
-    final dashPaint = Paint()
-      ..color = gridColor
-      ..strokeWidth = 1;
-    for (double x = 0; x < size.width; x += 8) {
-      canvas.drawLine(Offset(x, dashY), Offset(x + 4, dashY), dashPaint);
-    }
-
-    const ys = [0.68, 0.62, 0.70, 0.55, 0.58, 0.44, 0.48, 0.32, 0.36, 0.24, 0.28];
-    final path = Path();
-    Offset last = Offset.zero;
-    for (int i = 0; i < ys.length; i++) {
-      final x = (i / (ys.length - 1)) * (size.width - 6);
-      final y = size.height * ys[i];
-      if (i == 0) {
-        path.moveTo(x, y);
-      } else {
-        path.lineTo(x, y);
-      }
-      last = Offset(x, y);
-    }
-
-    canvas.drawPath(
-      path,
-      Paint()
-        ..color = lineColor
-        ..strokeWidth = 2.2
-        ..style = PaintingStyle.stroke
-        ..strokeCap = StrokeCap.round
-        ..strokeJoin = StrokeJoin.round,
-    );
-    canvas.drawCircle(last, 4, Paint()..color = lineColor);
-  }
-
-  @override
-  bool shouldRepaint(covariant _MockTwapPainter oldDelegate) => false;
 }
