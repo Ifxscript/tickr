@@ -98,7 +98,7 @@ public class TickrController {
 
     @GetMapping("/markets")
     public Collection<MarketState> getMarkets() {
-        return engine.getAllMarkets();
+        return engine.getCompactMarketsForFeed();
     }
 
     @GetMapping("/markets/{id}")

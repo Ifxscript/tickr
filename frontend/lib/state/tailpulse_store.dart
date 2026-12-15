@@ -13,7 +13,7 @@ class TailPulseStore extends ChangeNotifier {
   TailPulseStore() {
     _seedInitialMarkets();
     _ticker = Timer.periodic(const Duration(seconds: 1), (_) => _onTick());
-    _backendSyncTimer = Timer.periodic(const Duration(seconds: 2), (_) {
+    _backendSyncTimer = Timer.periodic(const Duration(seconds: 4), (_) {
       _syncMarketsFromBackend();
       unawaited(syncLeaderboardFromBackend());
       if (_isSignedIn && _walletAddress != null) {
@@ -245,6 +245,12 @@ class TailPulseStore extends ChangeNotifier {
         _syncedBackendCatalog = true;
       }
 
+      // Build O(1) lookup map instead of O(N^2) indexWhere across thousands of markets!
+      final indexById = <String, int>{};
+      for (var i = 0; i < _markets.length; i++) {
+        indexById[_markets[i].id] = i;
+      }
+
       bool anyLive = false;
       for (final item in list) {
         if (item is! Map<String, dynamic>) continue;
@@ -254,7 +260,7 @@ class TailPulseStore extends ChangeNotifier {
           anyLive = true;
         }
 
-        final existingIdx = _markets.indexWhere((m) => m.id == id);
+        final existingIdx = indexById[id] ?? -1;
         final price = (item['currentPriceUsd'] as num?)?.toDouble() ?? 0.0;
         final startPrice = (item['startPriceUsd'] as num?)?.toDouble() ?? price;
         final imageUrl = _proxyIconUrl(item['imageUrl'] as String?);
@@ -452,6 +458,7 @@ class TailPulseStore extends ChangeNotifier {
                   (launchPlatform != null && launchPlatform.isNotEmpty) ? launchPlatform : null,
             ),
           );
+          indexById[id] = _markets.length - 1;
         }
       }
       _backendLiveCoinGecko = anyLive;
