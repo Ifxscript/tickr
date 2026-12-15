@@ -44,16 +44,30 @@ Future<bool> showSignInModal(
         busy = true;
         busyMessage = 'Provisioning Privy Solana Devnet wallet...';
       });
-      final msg = await store.signUpWithNewDevnetWallet(
-        handle: handle,
-        email: email,
-        autoAirdrop: false,
-      );
-      if (!ctx.mounted) return;
-      Navigator.of(ctx).pop(true);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(msg), behavior: SnackBarBehavior.floating),
-      );
+      try {
+        final msg = await store.signUpWithNewDevnetWallet(
+          handle: handle,
+          email: email,
+          autoAirdrop: false,
+        );
+        if (!ctx.mounted) return;
+        Navigator.of(ctx).pop(true);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(msg), behavior: SnackBarBehavior.floating),
+        );
+      } catch (e) {
+        if (!ctx.mounted) return;
+        setModalState(() {
+          busy = false;
+          busyMessage = '';
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(e.toString().replaceFirst('Exception: ', '')),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
     }
 
     Future<void> sendPrivyEmailCode() async {

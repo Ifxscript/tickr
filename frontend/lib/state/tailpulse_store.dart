@@ -82,11 +82,13 @@ class TailPulseStore extends ChangeNotifier {
     final email = (res.email ?? '').trim();
     // Privacy-first: never expose real Gmail name/email as handle; backend assigns a random
     // anonymous handle (editable anytime in Profile) or loads their existing custom handle.
-    await signUpWithNewDevnetWallet(
-      handle: null,
-      email: email.isNotEmpty ? email : null,
-      autoAirdrop: false,
-    );
+    try {
+      await signUpWithNewDevnetWallet(
+        handle: null,
+        email: email.isNotEmpty ? email : null,
+        autoAirdrop: false,
+      );
+    } catch (_) {}
   }
 
   /// Reads the TRUE live Solana Devnet SOL balance directly from Solana Devnet RPC via backend.
@@ -1213,8 +1215,9 @@ class TailPulseStore extends ChangeNotifier {
 
   Future<Map<String, dynamic>?> _postBackend(
     String path,
-    Map<String, dynamic> body,
-  ) async {
+    Map<String, dynamic> body, {
+    Duration timeout = const Duration(seconds: 20),
+  }) async {
     try {
       final res = await http
           .post(
@@ -1222,13 +1225,13 @@ class TailPulseStore extends ChangeNotifier {
             headers: const {'Content-Type': 'application/json'},
             body: jsonEncode(body),
           )
-          .timeout(const Duration(seconds: 4));
+          .timeout(timeout);
       if (res.statusCode >= 200 && res.statusCode < 300 && res.body.isNotEmpty) {
         final decoded = jsonDecode(res.body);
         if (decoded is Map<String, dynamic>) return decoded;
       }
     } catch (_) {
-      // Backend offline or test harness — local optimistic state stays consistent.
+      // Backend offline or timed out.
     }
     return null;
   }
@@ -1383,6 +1386,7 @@ class TailPulseStore extends ChangeNotifier {
   }
 
   /// Signs up by provisioning a REAL Privy User + REAL Privy Server Solana Wallet.
+  /// Never silently invents a fake random Base58 wallet if the backend/Privy call fails.
   Future<String> signUpWithNewDevnetWallet({
     String? handle,
     String? email,
@@ -1391,19 +1395,29 @@ class TailPulseStore extends ChangeNotifier {
     _connectedViaBrowserWallet = false;
     _walletProviderName = 'Privy';
     final cleanHandle = (handle ?? '').trim();
-
-    final serverUser = await _postBackend('/auth/devnet', {
+    final payload = <String, dynamic>{
       if (cleanHandle.isNotEmpty) 'handle': cleanHandle,
       if (email != null && email.trim().isNotEmpty) 'email': email.trim(),
-    });
-    if (serverUser != null && (serverUser['walletAddress'] as String?) != null) {
-      _hydrateUserFromServer(serverUser);
-    } else {
-      _walletAddress = _randomBase58(44);
-      _handle = cleanHandle.isNotEmpty
-          ? cleanHandle
-          : 'sol_${_walletAddress!.substring(0, 5).toLowerCase()}';
+    };
+
+    // Allow up to 25s for Privy user + Solana server wallet provisioning, with 1 retry.
+    Map<String, dynamic>? serverUser = await _postBackend(
+      '/auth/devnet',
+      payload,
+      timeout: const Duration(seconds: 25),
+    );
+    serverUser ??= await _postBackend(
+      '/auth/devnet',
+      payload,
+      timeout: const Duration(seconds: 25),
+    );
+
+    final provisionedWallet = (serverUser?['walletAddress'] as String?)?.trim();
+    if (serverUser == null || provisionedWallet == null || provisionedWallet.length < 32) {
+      throw Exception('Could not provision a real Privy Solana wallet. Please try signing in again.');
     }
+
+    _hydrateUserFromServer(serverUser);
     _isSignedIn = true;
     _joinedAt ??= DateTime.now();
     await refreshOnchainBalance();
