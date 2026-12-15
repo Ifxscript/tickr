@@ -5,10 +5,9 @@ import '../widgets/house_vault_sheet.dart';
 import '../widgets/onboarding_sheets.dart';
 import '../widgets/shared_components.dart';
 
-/// Dedicated full-page "How It Works" documentation & visual walkthrough for tickr.
-/// Uses real full-mobile screenshots of the live app paired with a complete, accurate
-/// breakdown of tickr.'s Fixed-Odds House Vault, CoinGecko Onchain TWAP Oracle,
-/// Multi-Leg Combos, Quantitative Odds Engine, tLP Vault, and Auto-Copy Leaderboard.
+/// Complete, deeply detailed full-page "How It Works" guide for tickr.
+/// Showcases 13 real full-mobile screenshots covering every single screen,
+/// market format, pricing safeguard, settlement rule, Combo flow, Leaderboard, and House Vault (tLP).
 class HowItWorksScreen extends StatelessWidget {
   const HowItWorksScreen({
     super.key,
@@ -29,7 +28,7 @@ class HowItWorksScreen extends StatelessWidget {
     final hPad = isDesktop ? 28.0 : 16.0;
 
     return SingleChildScrollView(
-      padding: EdgeInsets.fromLTRB(hPad, 16, hPad, 36),
+      padding: EdgeInsets.fromLTRB(hPad, 16, hPad, 40),
       child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 1080),
@@ -77,9 +76,9 @@ class HowItWorksScreen extends StatelessWidget {
               ),
               const SizedBox(height: 12),
               ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 740),
+                constraints: const BoxConstraints(maxWidth: 780),
                 child: Text(
-                  'tickr. is a fixed-odds Solana memecoin prediction arena powered by live CoinGecko Onchain data. Instead of thin user-vs-user orderbooks where bets sit unfilled, every Single and Multi-Leg Combo locks real odds immediately against our onchain Solana House Liquidity Vault.',
+                  'tickr. is a fixed-odds Solana memecoin prediction arena powered by live CoinGecko Onchain API data. Instead of illiquid peer-to-peer orderbooks where bets on long-tail tokens go unfilled, every Single and Multi-Leg Combo locks real odds immediately against our onchain Solana House Liquidity Vault (tLP).',
                   style: TextStyle(
                     fontSize: isDesktop ? 15.5 : 14,
                     color: c.textSecondary,
@@ -91,190 +90,383 @@ class HowItWorksScreen extends StatelessWidget {
 
               // Architecture Quick-Facts Strip
               Container(
-                padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 16),
+                padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 18),
                 decoration: BoxDecoration(
                   color: c.card,
                   borderRadius: BorderRadius.circular(18),
                 ),
                 child: Wrap(
                   spacing: 24,
-                  runSpacing: 12,
+                  runSpacing: 14,
                   children: [
-                    _factPill(c, 'SETTLEMENT', 'Onchain Solana Devnet + CoinGecko TWAP'),
-                    _factPill(c, 'MODEL', 'Fixed-Odds vs. House Vault (up to 50x Combos)'),
+                    _factPill(c, 'NETWORK', 'Solana Devnet (Real Onchain Transfers)'),
+                    _factPill(c, 'DATA ORACLE', 'CoinGecko Solana Onchain API + Final-Window TWAP'),
+                    _factPill(c, 'PRICING MODEL', 'Fixed-Odds vs. House Vault (Up to 50x Combos)'),
                     _factPill(c, 'WALLETS', 'Privy Google/Email Embedded + Phantom / Solflare'),
-                    _factPill(c, 'LP YIELD', 'Permissionless tLP Vault (80% of house edge)'),
+                    _factPill(c, 'LIQUIDITY', 'Permissionless tLP Vault · 80% Edge to LPs'),
                   ],
                 ),
               ),
               const SizedBox(height: 24),
 
-              // 01. Sign In & Real Devnet SOL Wallet
+              // ── 01. SIGN IN & WALLETS ──
               _ScreenshotSection(
                 isDesktop: isDesktop,
                 step: '01',
                 tag: 'ONBOARDING & WALLETS',
-                title: 'Sign in with Google, Email, or Phantom — get a real Solana wallet',
+                title: 'Sign in with Google, Email, or Phantom — instant real Solana Devnet wallet',
                 summary:
-                    'You never need to leave your browser or manually manage seed phrases to start trading. Signing in with Google or Email via Privy provisions a real non-custodial Solana Devnet wallet tied to your account, or you can connect Phantom / Solflare directly.',
+                    'Getting started takes under 10 seconds with zero seed-phrase friction. Choose Google OAuth or Email OTP via Privy to automatically generate a real non-custodial Solana Devnet wallet, or connect an existing Phantom / Solflare browser wallet.',
                 details: const [
                   _DetailPoint(
-                    'Anonymous Trading Handle',
-                    'New email/Google accounts receive a random trading handle (never exposing your Gmail name) that you can customize anytime from Profile.',
+                    'Privacy-First Anonymous Handles',
+                    'Email and Google sign-ins never copy your real Gmail name — tickr. assigns a random trading handle (like sol_hawk_714) that you can edit anytime in your Profile.',
                   ),
                   _DetailPoint(
-                    'Free Devnet SOL Faucet',
-                    'Tap Request Faucet SOL from your account menu or Profile to claim test SOL on Solana Devnet. All bets and payouts execute real verifiable onchain transfers.',
+                    'Free Solana Devnet Faucet',
+                    'Tap Request Faucet SOL inside your account menu or Profile to fund your wallet with test Devnet SOL. Every bet, early close, LP deposit, and payout executes a real verifiable Solana Devnet transaction.',
                   ),
                   _DetailPoint(
-                    'Session & Route Persistence',
-                    'Your login session and active market route persist across refreshes and Google OAuth redirects so you return right to the market you were trading.',
+                    'Persistent Sessions & Deep Links',
+                    'If you open a specific coin page and are prompted to sign in, tickr. saves your route across the Google OAuth redirect and returns you straight to that market.',
                   ),
                 ],
-                screenshotAsset: 'assets/screenshots/01_signin.png',
-                screenshotCaption: 'Mobile Sign-In sheet (Google, Email OTP, or Solana Wallet)',
+                screenshotAsset: 'assets/screenshots/01_signin.jpg',
+                screenshotCaption: 'Slide-up Sign-In sheet with Google, Email OTP, and Solana Wallet options',
               ),
               const SizedBox(height: 20),
 
-              // 02. Live Markets & 6 Prediction Types
+              // ── 02. HOME FEED ──
               _ScreenshotSection(
                 isDesktop: isDesktop,
                 reverseOnDesktop: true,
                 step: '02',
-                tag: '6 LIVE MARKET TYPES',
-                title: 'Browse deduplicated Solana memecoins across 6 market formats',
+                tag: 'HOME DISCOVERY HUB',
+                title: 'Home combines featured markets, Hot Combos, and Live Singles in one feed',
                 summary:
-                    'Every market on tickr. is seeded and continuously priced from CoinGecko’s Solana Onchain API (live DEX pools across Raydium, Orca, Meteora, and PumpSwap). Every tab is strictly deduplicated so each token appears once cleanly.',
+                    'The Home tab gives you an instant pulse on Solana memecoins. Swipe through featured spotlights at the top, load a curated multi-leg Hot Combo in one tap, or jump straight into deduplicated Live Singles below.',
                 details: const [
                   _DetailPoint(
-                    'Up / Down (5m & 15m Singles)',
-                    'Predict whether a memecoin closes above or below its round entry price. Green = Up / Yes / Buys; Red = Down / No / Sells.',
+                    'Swipeable Spotlight Carousel (Mobile) & 2-Column Hero (Desktop)',
+                    'On mobile, swipe through live featured market cards and combo presets. On desktop, the 2-column hero pairs a full live spotlight chart with a House Vault banner, Build a Combo shortcut, and top-5 Hot Markets by 24h volume.',
                   ),
                   _DetailPoint(
-                    'Battles, Flow, Targets & Volume',
-                    'Go beyond price direction: Head-to-Head % gain Battles (e.g. WIF vs BONK), 15m DEX Swap Flow (more Buys than Sells), 1h Price Breakout Targets, and 1h Volume Surges.',
+                    '1-Tap Hot Combos',
+                    'Pre-built multi-leg parlays (like Solana Alpha Trio and Top 10 Moonshot) pull strictly from open 1h/24h+ markets with zero locked legs — tap Load Slip to review and stake immediately.',
                   ),
                   _DetailPoint(
-                    'Instant Search & Filtering',
-                    'Filter by All, Live, Up/Down, Battles, Flow, Targets, Top 10, Volume, or Verified liquidity pools — or search any Solana ticker or mint address.',
+                    'Universal Category Strip & Search',
+                    'Search any Solana memecoin by ticker, name, or mint address, or filter across All, Live, Up/Down, Battles, Flow, Targets, Top 10, Volume, and Verified.',
                   ),
                 ],
-                screenshotAsset: 'assets/screenshots/00_home.png',
-                screenshotCaption: 'Live Singles feed with real-time price sparklines & fixed odds',
+                screenshotAsset: 'assets/screenshots/02_home.jpg',
+                screenshotCaption: 'Home tab combining Hero Carousel, Hot Combos strip, and Live Singles',
               ),
               const SizedBox(height: 20),
 
-              // 03. Inside the Arena: TWAP Oracle, Review & Sign, Early Close
+              // ── 03. UP / DOWN MARKETS ──
               _ScreenshotSection(
                 isDesktop: isDesktop,
                 step: '03',
-                tag: 'ARENA & ANTI-MANIPULATION TWAP',
-                title: 'Review & Sign every order — settled by Final-Window TWAP',
+                tag: 'FAST SINGLES · 5M & 15M',
+                title: 'Up / Down: fast 5-minute and 15-minute directional price rounds',
                 summary:
-                    'Tapping any market opens its full Trading Arena with live entry vs. spot price, real-time CoinGecko liquidity & token fundamentals, and a focused trade panel pinned at the bottom.',
+                    'Predict whether a Solana memecoin’s final TWAP settlement price closes above (Up) or below (Down) its round entry price. Every card displays live CoinGecko spot price, % delta from entry, a live tick sparkline, and real-time fixed multipliers.',
                 details: const [
                   _DetailPoint(
-                    'Select-Then-Confirm Order Flow',
-                    'Choose your direction (Up/Down), pick your SOL stake (0.1 / 0.5 / 1.0 SOL) to preview exact locked payout, then tap Review & Sign to confirm before any SOL leaves your wallet.',
+                    'Signal Green vs. Signal Red Visual Clarity',
+                    'Uptrends and Up buttons glow Signal Green; downtrends and Down buttons turn crisp Signal Red so you can read momentum across dozens of coins in a glance.',
                   ),
                   _DetailPoint(
-                    'Final-Window TWAP Settlement',
-                    'In the closing window of every round (highlighted as TWAP BAND on the chart), tickr. averages multiple live Solana DEX ticks instead of a single spot print — defeating last-second manipulation wicks.',
+                    'Digital-Option Dynamic Odds',
+                    'Odds start near 1.91x / 1.91x and shift every second using realized tick volatility from price history, remaining time, 15m DEX buy/sell flow, and 24h trend. Heavy late-round leaders auto-lock (<= 1.08x) to prevent last-second sniping.',
                   ),
                   _DetailPoint(
-                    'Early Close Before TWAP Lock',
-                    'Changed your mind mid-round? Active Single positions can be closed early before the TWAP lock window, returning 98% of your SOL stake directly from the House Vault.',
+                    'Zero Duplicate Clutter',
+                    'Every tab deduplicates by token symbol so each memecoin appears once cleanly in the grid — open a coin’s Arena to switch between its other active timeframes.',
                   ),
                 ],
-                screenshotAsset: 'assets/screenshots/02_arena.png',
-                screenshotCaption: 'Live WIF Up or Down 5m Arena with TWAP band & Review & Sign panel',
+                screenshotAsset: 'assets/screenshots/03_updown.jpg',
+                screenshotCaption: 'Up/Down Singles tab showing live 5m & 15m WIF, BONK, and POPCAT rounds',
               ),
               const SizedBox(height: 20),
 
-              // 04. Multi-Leg Combos up to 50x
+              // ── 04. TRADING ARENA & TWAP ORACLE ──
               _ScreenshotSection(
                 isDesktop: isDesktop,
                 reverseOnDesktop: true,
                 step: '04',
-                tag: 'PARLAYS UP TO 50X',
-                title: 'Stack 2 to 6 legs in the dedicated Combo Builder',
+                tag: 'ARENA · TWAP ORACLE · EARLY CLOSE',
+                title: 'Inside the Arena: live TWAP chart, Review & Sign, and Early Close',
                 summary:
-                    'The Combo tab works like a real sportsbook parlay builder. Every Combo leg is strictly 1h or 24h+ (5m/15m rounds are Singles-only) so your legs never expire while you build your ticket.',
+                    'Tapping any market opens its dedicated Trading Arena. On mobile, the search bar, category strip, and bottom nav tuck away automatically so the live chart, token fundamentals, and pinned trade panel get maximum screen space.',
                 details: const [
                   _DetailPoint(
-                    'Tap Odds to Add · Tap Coin for All Props',
-                    'Tapping any odds button toggles that leg straight into your floating Combo Slip. Tapping a coin row opens its dedicated Combo Markets view showing all 1h, 24h, 7d, and 30d props for that token.',
+                    'Select-Then-Confirm Order Flow (No Accidental Buys)',
+                    'Pick your side (Up/Down), tap a SOL stake (0.1 / 0.5 / 1.0 SOL) to preview your exact locked payout, then tap Review & Sign to confirm before signing your Devnet transaction.',
                   ),
                   _DetailPoint(
-                    'Multiplicative Locked Payouts (Up to 50x)',
-                    'Each leg’s odds lock at submission and multiply together (capped at 50x). You sign one single Devnet SOL transaction for the entire ticket.',
+                    'Final-Window TWAP Band (Anti-Manipulation Oracle)',
+                    'The shaded TWAP BAND at the right edge of the chart averages multiple live Solana DEX price samples in the closing 30s–60s of each round — neutralizing single-block manipulation wicks.',
                   ),
                   _DetailPoint(
-                    'Automatic Per-Leg Settlement',
-                    'Track every leg live (✓ Won / ✕ Lost / • Open) inside the Bets tab. When all legs win, the House Vault automatically transfers your full SOL payout onchain.',
+                    'Early Close Position (98% Return)',
+                    'Need to exit before settlement? Active Single positions can be closed anytime before the TWAP lock window, returning 98% of your SOL stake straight from the House Vault.',
                   ),
                 ],
-                screenshotAsset: 'assets/screenshots/03_combo.jpg',
-                screenshotCaption: 'Multi-leg Combo tab with live 50.00x floating slip builder',
+                screenshotAsset: 'assets/screenshots/13_arena.png',
+                screenshotCaption: 'WIF Up or Down 5m Arena with Entry Price, TWAP Band, and Review & Sign panel',
               ),
               const SizedBox(height: 20),
 
-              // 05. CoinGecko Top 10 Race & Quantitative Odds Engine
+              // ── 05. HEAD-TO-HEAD BATTLES ──
               _ScreenshotSection(
                 isDesktop: isDesktop,
                 step: '05',
-                tag: 'COINGECKO TOP 10 & VAULT-SAFE ODDS',
-                title: 'Quantitative dynamic odds built to protect both traders & the Vault',
+                tag: 'TOKEN VS. TOKEN',
+                title: 'Battles: head-to-head percentage gain matchups between rival memecoins',
                 summary:
-                    'The Top 10 tab tracks the top 100 Solana memecoins on CoinGecko across 24h, 7d, and 30d windows: Top 10 Defenders ("Stays Top 10?") vs. #11–#100 Challengers ("Breaks into Top 10?").',
+                    'Pit two Solana memecoins directly against each other (such as WIF vs BONK or JUP vs RAY). Whichever token posts the higher percentage gain over the round window wins — even if the broader market is red.',
                 details: const [
                   _DetailPoint(
-                    'Live #10 / #11 Market Cap Cutoff Math',
-                    'Odds aren’t static guesses. Our OddsEngine computes the exact log-normal gap to the live CoinGecko #10 and #11 Market Cap cutoffs, scaled by realized tick volatility, 24h momentum, and 15m DEX buy/sell flow.',
+                    'Dual-Pool TWAP % Delta Settlement',
+                    'Both tokens record their CoinGecko entry price at round open and settle via final-window TWAP percentage change, eliminating single-tick anomalies on either pool.',
                   ),
                   _DetailPoint(
-                    'Heavy-Favorite Auto-Locks (<= 1.08x)',
-                    'Entrenched Top 10 leaders on 24h (and distant challengers on No) automatically lock their obvious side so nobody can farm free vault payouts — keeping only real upset odds open.',
+                    'Relative Momentum Pricing',
+                    'Battle odds dynamically weigh live round % lead, tick-history velocity, 15m DEX buy/sell imbalance, and 24h momentum across both coins.',
                   ),
                   _DetailPoint(
-                    'Anti-Whale & Anti-Sybil Liability Caps',
-                    'Every round enforces a wallet-agnostic net liability cap scaled directly to CoinGecko pool liquidity (0.35 SOL for < \$100K pools up to 10 SOL for >= \$2M pools) plus dynamic exposure shading.',
+                    '15m Singles & 1h Combo Matchups',
+                    'Trade fast 15m Battles as Singles, or stack 1h Battle matchups inside your Multi-Leg Combo Slip.',
                   ),
                 ],
-                screenshotAsset: 'assets/screenshots/04_top10.jpg',
-                screenshotCaption: 'CoinGecko Top 10 Race with ranked Defenders, Challengers & Locked sides',
+                screenshotAsset: 'assets/screenshots/04_battles.jpg',
+                screenshotCaption: 'Head-to-Head Battles tab (WIF vs BONK 15m and JUP vs RAY 1h)',
               ),
               const SizedBox(height: 20),
 
-              // 06. House Vault (tLP) & Onchain Leaderboard Auto-Copy
+              // ── 06. DEX SWAP FLOW ──
               _ScreenshotSection(
                 isDesktop: isDesktop,
                 reverseOnDesktop: true,
                 step: '06',
-                tag: 'HOUSE VAULT (tLP) & AUTO-COPY',
-                title: 'Earn yield as a Vault LP or Auto-Copy top onchain traders',
+                tag: 'ONCHAIN ORDER FLOW',
+                title: 'Flow: predict whether onchain DEX Buys outnumber Sells',
                 summary:
-                    'Every user on the Leaderboard is a real onchain account — zero fake bots or seeded profiles. You can either copy the best predictors or become the house yourself by funding the shared SOL Liquidity Vault.',
+                    'Instead of predicting price, Flow markets let you trade raw Solana DEX activity straight from CoinGecko Onchain transaction feeds — predicting whether a token logs more buy swaps or sell swaps before the window closes.',
                 details: const [
                   _DetailPoint(
-                    'Permissionless House Vault (tLP)',
-                    'Open the Vault modal anytime from the header or menu to deposit SOL and mint tLP shares. LPs back fixed-odds Singles & Combos and earn 80% of the house edge as rounds settle (with an anti-frontrun withdrawal cooldown).',
+                    'Live Onchain Swap Counters',
+                    'Every Flow card streams real buy and sell counts (e.g. BONK 37 buys vs. 18 sells, AGENC 103 buys vs. 58 sells) alongside a live green/red split bar.',
                   ),
                   _DetailPoint(
-                    'Transparent Onchain Rankings',
-                    'Sort real traders by Net SOL P&L, Win Rate, or Copiers, and tap any trader card to inspect their live balance, equity curve, open positions, and closed history.',
+                    'Bayesian Beta-Binomial Odds Pricing',
+                    'Our OddsEngine shrinks early small-sample leads toward 50/50 so 3 buys vs. 1 sell doesn’t create wild odds, while high-volume leads near expiry tighten sharply to protect the Vault.',
                   ),
                   _DetailPoint(
-                    '1-Tap Auto-Copy (5% Profit Share / 0% on Losses)',
-                    'Tap the Copy icon on any trader card, set your SOL per call and daily cap, and mirror their future predictions automatically — paying 5% only on winning copies.',
+                    '15m Singles & 1h Combo Flow Markets',
+                    'Play rapid 15m Flow rounds as Singles or include 1h Flow markets as legs in your Combo Slip.',
                   ),
                 ],
-                screenshotAsset: 'assets/screenshots/05_leaderboard.png',
-                screenshotCaption: 'Real onchain Leaderboard cards with Net SOL P&L & Auto-Copy',
+                screenshotAsset: 'assets/screenshots/05_flow.jpg',
+                screenshotCaption: 'DEX Swap Flow tab tracking live onchain Buys vs. Sells across Solana pools',
+              ),
+              const SizedBox(height: 20),
+
+              // ── 07. PRICE BREAKOUT TARGETS ──
+              _ScreenshotSection(
+                isDesktop: isDesktop,
+                step: '07',
+                tag: '1H BREAKOUT TARGETS',
+                title: 'Targets: will a token break its 1-hour price goal?',
+                summary:
+                    'Targets challenge you to call whether a token touches or breaks a specific upside price level within 1 hour (such as SOL hitting \$60 or BROK breaking \$0.001238), settled from CoinGecko OHLCV 1m candle highs.',
+                details: const [
+                  _DetailPoint(
+                    'Live Progress Bar Toward Goal',
+                    'Each Target card displays the current spot price, exact Goal price, and a live horizontal progress bar showing how close the token is to breaking out.',
+                  ),
+                  _DetailPoint(
+                    'Barrier-Touch Volatility Pricing',
+                    'Odds factor the exact log-distance to the target, realized tick volatility scaled by remaining time, live buy-flow drift, and 24h momentum.',
+                  ),
+                  _DetailPoint(
+                    'Automatic Target-Hit Locking',
+                    'Once a token has already crossed its target price (or if a side drops to <= 1.08x), the obvious side immediately switches to Locked so nobody can snipe an already-decided breakout.',
+                  ),
+                ],
+                screenshotAsset: 'assets/screenshots/06_targets.jpg',
+                screenshotCaption: '1h Price Breakout Targets showing live goal progress and automatic side locks',
+              ),
+              const SizedBox(height: 20),
+
+              // ── 08. COINGECKO TOP 10 RACE ──
+              _ScreenshotSection(
+                isDesktop: isDesktop,
+                reverseOnDesktop: true,
+                step: '08',
+                tag: 'COINGECKO #1–#100 RANKINGS',
+                title: 'Top 10 Race: Defenders stay Top 10 vs. Challengers break into Top 10',
+                summary:
+                    'Powered by CoinGecko’s Top 100 Solana memecoins, the Top 10 tab lets you bet across 24h, 7d, and 30d horizons on whether Top 10 Defenders (#1–#10) hold their crown or Challengers (#11–#100) surge into the Top 10.',
+                details: const [
+                  _DetailPoint(
+                    'Live #10 / #11 Market Cap Cutoff Math',
+                    'Instead of static guesses, OddsEngine measures every coin’s exact log-normal Market Cap gap against the live CoinGecko #10 and #11 cutoffs, divided by timeframe-scaled volatility.',
+                  ),
+                  _DetailPoint(
+                    'Heavy-Favorite Auto-Locks Protect the Vault',
+                    'Entrenched 24h Top 10 giants (like #1 TRUMP, #2 PENGU, #3 BONK, #4 WIF, #7 FARTCOIN) automatically lock Yes — blocking free farming while keeping high-payout upset No odds open.',
+                  ),
+                  _DetailPoint(
+                    'Clean Single-Row Controls',
+                    'Switch cleanly between 24h | 7d | 30d timeframes and All | Top 10 | #11+ filters with every token deduplicated once from #1 to #100.',
+                  ),
+                ],
+                screenshotAsset: 'assets/screenshots/07_top10.jpg',
+                screenshotCaption: 'Top 10 Race showing #1–#7 entrenched Defenders locked on Yes with upset No open',
+              ),
+              const SizedBox(height: 20),
+
+              // ── 09. 1H VOLUME SURGES ──
+              _ScreenshotSection(
+                isDesktop: isDesktop,
+                step: '09',
+                tag: 'ONCHAIN VOLUME SURGES',
+                title: 'Volume: bet on 1-hour DEX trading volume milestones',
+                summary:
+                    'Memecoin breakouts start with volume. Volume markets let you predict whether a token’s 1-hour onchain DEX trading volume crosses a live threshold (e.g. FARTCOIN > \$50K, BROK > \$100K) before the hourly clock expires.',
+                details: const [
+                  _DetailPoint(
+                    'Live Hourly Volume Run-Rate Tracking',
+                    'Each card tracks live 1h DEX volume against the target (e.g. \$62K / \$100K · 62%) straight from CoinGecko Onchain volume_usd.h1.',
+                  ),
+                  _DetailPoint(
+                    'Velocity-Adjusted Odds',
+                    'Odds blend current hourly pace, 24h baseline hourly run-rate, live 15m swap velocity, and remaining time — and lock Yes the instant the target is already surpassed.',
+                  ),
+                  _DetailPoint(
+                    'Combo-Ready 1h Horizon',
+                    'Because all Volume markets run on 1h windows, every Volume Surge market can also be stacked directly inside your Multi-Leg Combo Slip.',
+                  ),
+                ],
+                screenshotAsset: 'assets/screenshots/08_volume.jpg',
+                screenshotCaption: '1h Volume Surges tab tracking live DEX trading volume progress toward targets',
+              ),
+              const SizedBox(height: 20),
+
+              // ── 10. VERIFIED LIQUIDITY GUARDRAILS ──
+              _ScreenshotSection(
+                isDesktop: isDesktop,
+                reverseOnDesktop: true,
+                step: '10',
+                tag: 'ANTI-MANIPULATION GUARDRAILS',
+                title: 'Verified Pools: deep CoinGecko liquidity & Sybil-proof liability caps',
+                summary:
+                    'Long-tail memecoins can be volatile, so tickr. builds liquidity defense directly into the engine. The Verified tab highlights high-liquidity Solana pools while every market enforces wallet-agnostic safety caps.',
+                details: const [
+                  _DetailPoint(
+                    'Liquidity-Scaled Global Liability Caps',
+                    'Every round enforces a global net liability cap scaled directly to CoinGecko’s live DEX pool liquidity (0.35 SOL for < \$100K pools up to 10.0 SOL for >= \$2M pools) — defeating both whales and multi-wallet Sybil attacks.',
+                  ),
+                  _DetailPoint(
+                    'Dynamic Exposure Shading',
+                    'As real SOL stakes pile onto one side across any number of wallets, OddsEngine automatically shortens the crowded side’s odds and lengthens the underdog side.',
+                  ),
+                  _DetailPoint(
+                    'Liquidity-Adjusted House Margin',
+                    'Thinner pools carry a tighter overround and late-round snipe protection in the final 25% of every round, keeping the House Vault solvent across all market conditions.',
+                  ),
+                ],
+                screenshotAsset: 'assets/screenshots/09_verified.jpg',
+                screenshotCaption: 'Verified deep-liquidity Solana markets with CoinGecko safety guardrails',
+              ),
+              const SizedBox(height: 20),
+
+              // ── 11. MULTI-LEG COMBO BUILDER ──
+              _ScreenshotSection(
+                isDesktop: isDesktop,
+                step: '11',
+                tag: 'SPORTSBOOK PARLAY BUILDER · UP TO 50X',
+                title: 'Combo: stack 2–6 legs across 1h & 24h+ markets in one ticket',
+                summary:
+                    'The Combo tab is a dedicated multi-leg accumulator builder. Every market in Combo is strictly 1h, 24h, 7d, or 30d (fast 5m/15m rounds stay in Singles) so your legs never expire while you assemble your parlay.',
+                details: const [
+                  _DetailPoint(
+                    'Tap Odds to Add · Tap Any Coin Row for All Props (+N ›)',
+                    'Tapping an odds button only toggles that pick into your Combo Slip — it never jumps away to a single-bet page. Tapping a coin row opens its dedicated Combo Markets view listing every 1h, 24h, 7d, and 30d prop for that coin.',
+                  ),
+                  _DetailPoint(
+                    'One Stake, Multiplied Payouts (Up to 50x)',
+                    'Once you pick 2–6 legs across any coins, open your floating Combo Slip (or desktop right-hand slip), choose your SOL stake, and sign one single Devnet transaction.',
+                  ),
+                  _DetailPoint(
+                    'Live Leg-by-Leg Tracking in Bets',
+                    'Watch each leg settle automatically (✓ Won / ✕ Lost / • Open) inside the Bets tab. When every leg hits, the House Vault transfers your full multiplied SOL payout automatically.',
+                  ),
+                ],
+                screenshotAsset: 'assets/screenshots/10_combo.jpg',
+                screenshotCaption: 'Combo tab listing 1h & 24h+ markets with +N prop drill-downs & locked heavy favorites',
+              ),
+              const SizedBox(height: 20),
+
+              // ── 12. LEADERBOARD & AUTO-COPY ──
+              _ScreenshotSection(
+                isDesktop: isDesktop,
+                reverseOnDesktop: true,
+                step: '12',
+                tag: 'ONCHAIN RANKINGS & AUTO-COPY',
+                title: 'Leaderboard: real onchain predictors & 1-tap Auto-Copy trading',
+                summary:
+                    'Every single profile on the Rank tab is a real onchain account — zero fake bots or hardcoded users. Sort predictors by Net SOL P&L, Win Rate, or Copiers, inspect their live stats, and mirror their calls automatically.',
+                details: const [
+                  _DetailPoint(
+                    'Full Trader Inspection',
+                    'Tap any leaderboard card to open that trader’s profile and inspect their live Solana balance, cumulative P&L curve, win rate, streak, and real open & closed positions.',
+                  ),
+                  _DetailPoint(
+                    'Compact 1-Tap Copy Icon',
+                    'Tap the Copy icon at the top-right of any trader card to configure Auto-Copy: set your fixed SOL stake per copied call and your max daily spend limit.',
+                  ),
+                  _DetailPoint(
+                    'Aligned 5% Profit Share (0% on Losses)',
+                    'You only share 5% of net profits when a copied call wins — and pay 0% on any losing call. Stop or adjust Auto-Copy anytime in one tap.',
+                  ),
+                ],
+                screenshotAsset: 'assets/screenshots/11_leaderboard.jpg',
+                screenshotCaption: 'Onchain Leaderboard with Net SOL / Win Rate / Copiers sorting & top-right Copy button',
+              ),
+              const SizedBox(height: 20),
+
+              // ── 13. HOUSE LIQUIDITY VAULT (tLP) ──
+              _ScreenshotSection(
+                isDesktop: isDesktop,
+                step: '13',
+                tag: 'PERMISSIONLESS HOUSE VAULT · tLP',
+                title: 'House Liquidity Vault: deposit SOL, mint tLP, and earn 80% of house edge',
+                summary:
+                    'On tickr., winners are paid instantly from the shared onchain House Liquidity Vault (81ux...4VxF) rather than waiting for thin counterparty pools. Anyone can become a Vault LP and earn yield from every settled Single and Combo.',
+                details: const [
+                  _DetailPoint(
+                    'Deposit SOL & Mint tLP Shares',
+                    'Open the House Vault from the desktop header or account menu, choose a SOL deposit amount (0.25 / 0.5 / 1 / 2 SOL), and mint proportional tLP vault shares onchain.',
+                  ),
+                  _DetailPoint(
+                    '80% of House Edge Accrues to tLP Share Price',
+                    'Every fixed-odds round bakes a silent house margin into locked odds. As rounds settle, net vault profits raise the SOL-per-tLP share price automatically — track your live LP Value and P&L anytime.',
+                  ),
+                  _DetailPoint(
+                    'Anti-Frontrun Withdrawal Cooldown',
+                    'Withdraw 25%, 50%, or 100% of your tLP back to SOL straight to your wallet after the anti-frontrun cooldown (60s on Devnet, 24h on Mainnet) so nobody can deposit/withdraw around an imminent settlement.',
+                  ),
+                ],
+                screenshotAsset: 'assets/screenshots/12_vault.jpg',
+                screenshotCaption: 'House Liquidity Vault modal showing live onchain SOL TVL, Share Price, and Deposit/Withdraw',
               ),
               const SizedBox(height: 28),
 
-              // Bottom Action Card
+              // Bottom CTA Banner
               Container(
                 padding: EdgeInsets.all(isDesktop ? 28 : 20),
                 decoration: BoxDecoration(
@@ -291,7 +483,7 @@ class HowItWorksScreen extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Ready to try tickr. on Solana Devnet?',
+                          'Ready to trade on tickr.?',
                           style: TextStyle(
                             fontSize: 19,
                             fontWeight: FontWeight.w800,
@@ -301,7 +493,7 @@ class HowItWorksScreen extends StatelessWidget {
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          'Claim free test SOL, place a Single or 50x Combo, or back the House Vault.',
+                          'Claim free Solana Devnet SOL, place a Single or 50x Combo, or back the House Vault.',
                           style: TextStyle(fontSize: 13, color: c.textSecondary),
                         ),
                       ],
@@ -456,13 +648,17 @@ class _ScreenshotSection extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 10),
-            Text(
-              tag,
-              style: TailPulseTheme.mono(
-                fontSize: 10.5,
-                fontWeight: FontWeight.w600,
-                color: c.textTertiary,
-                letterSpacing: 0.5,
+            Flexible(
+              child: Text(
+                tag,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TailPulseTheme.mono(
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w600,
+                  color: c.textTertiary,
+                  letterSpacing: 0.5,
+                ),
               ),
             ),
           ],
@@ -566,12 +762,15 @@ class _ScreenshotSection extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 8),
-        Text(
-          screenshotCaption,
-          textAlign: TextAlign.center,
-          style: TextStyle(
-            fontSize: 11.5,
-            color: c.textTertiary,
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 290),
+          child: Text(
+            screenshotCaption,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 11.5,
+              color: c.textTertiary,
+            ),
           ),
         ),
       ],
