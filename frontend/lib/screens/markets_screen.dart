@@ -1820,7 +1820,7 @@ class _LongTailTrendingLeaderboard extends StatefulWidget {
 
 class _LongTailTrendingLeaderboardState
     extends State<_LongTailTrendingLeaderboard> {
-  MarketTimeframe _selectedTimeframe = MarketTimeframe.oneDay;
+  MarketTimeframe _selectedTimeframe = MarketTimeframe.oneWeek;
   String _groupFilter = 'All'; // 'All', 'Defenders', 'Challengers'
   bool _showAll = false;
 

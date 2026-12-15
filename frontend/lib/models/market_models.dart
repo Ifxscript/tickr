@@ -172,24 +172,24 @@ class MemecoinMarket {
   /// (e.g. #1-#3 staying Top 10 on 24h/7d, #40-#100 staying outside Top 10 on 24h,
   /// or any side priced <= 1.08x).
   bool isSideLocked(PredictionDirection direction) {
-    if (kind == MarketKind.survival) {
+    if (kind == MarketKind.survival && timeframe.durationSeconds >= 86400) {
       if (direction == PredictionDirection.up &&
           trendingRank >= 1 &&
           trendingRank <= 10) {
         if (timeframe.durationSeconds <= 86400 &&
-            (trendingRank <= 7 || marketCapUsd >= 120000000)) {
+            (trendingRank <= 5 || marketCapUsd >= 90000000)) {
           return true;
         }
         if (timeframe.durationSeconds <= 604800 &&
-            (trendingRank <= 5 || marketCapUsd >= 250000000)) {
+            (trendingRank <= 3 || marketCapUsd >= 180000000)) {
           return true;
         }
       }
       if (direction == PredictionDirection.down) {
-        if (timeframe.durationSeconds <= 86400 && trendingRank >= 20) {
+        if (timeframe.durationSeconds <= 86400 && trendingRank >= 18) {
           return true;
         }
-        if (timeframe.durationSeconds <= 604800 && trendingRank >= 35) {
+        if (timeframe.durationSeconds <= 604800 && trendingRank >= 30) {
           return true;
         }
       }

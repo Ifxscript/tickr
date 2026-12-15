@@ -498,6 +498,12 @@ class TailPulseStore extends ChangeNotifier {
   int _commentCounter = 1;
 
   SettledRoundRecord? _pendingSettlementModal;
+  SettledSingleBetRecord? _pendingSingleResultModal;
+  ComboBetRecord? _pendingComboResultModal;
+  final Set<String> _seenSettledSingleIds = {};
+  final Set<String> _seenSettledComboIds = {};
+  bool _initialSettledSinglesLoaded = false;
+  bool _initialSettledCombosLoaded = false;
 
   bool get isSignedIn => _isSignedIn;
   bool get isAirdropping => _isAirdropping;
@@ -520,13 +526,35 @@ class TailPulseStore extends ChangeNotifier {
   List<ComboBetRecord> get combos => List.unmodifiable(_combos);
   List<SettledRoundRecord> get history => List.unmodifiable(_history);
 
+  /// Mirrors backend OddsEngine.priceCombo: leg prices multiply, and for each coin only the
+  /// highest-priced leg counts in full; other legs on the same coin keep 60% of their profit
+  /// multiple (they are correlated, so a sportsbook won't pay the full product).
   double get comboSlipTotalOdds {
     if (_comboSlip.isEmpty) return 1.0;
-    double prod = 1.0;
+    final bySymbol = <String, List<double>>{};
     for (final leg in _comboSlip) {
-      prod *= leg.lockedOdds;
+      bySymbol
+          .putIfAbsent(leg.symbol.trim().toUpperCase(), () => <double>[])
+          .add(leg.lockedOdds);
     }
-    return min(50.0, prod);
+    double total = 1.0;
+    for (final group in bySymbol.values) {
+      group.sort((a, b) => b.compareTo(a));
+      for (var i = 0; i < group.length; i++) {
+        final o = group[i];
+        total *= i == 0 ? o : 1.0 + (o - 1.0) * 0.60;
+      }
+    }
+    return (min(50.0, total) * 100).floorToDouble() / 100;
+  }
+
+  /// True when the slip has 2+ legs on the same coin (correlation haircut applies).
+  bool get comboSlipHasCorrelatedLegs {
+    final seen = <String>{};
+    for (final leg in _comboSlip) {
+      if (!seen.add(leg.symbol.trim().toUpperCase())) return true;
+    }
+    return false;
   }
 
   bool isInComboSlip(String marketId) =>
@@ -703,9 +731,26 @@ class TailPulseStore extends ChangeNotifier {
       if (resp.statusCode == 200) {
         final decoded = jsonDecode(resp.body);
         if (decoded is List) {
+          final parsed = decoded.whereType<Map<String, dynamic>>().map(_parseComboRecord).toList();
+          if (!_initialSettledCombosLoaded) {
+            for (final cb in parsed) {
+              if (cb.status == 'WON' || cb.status == 'LOST') {
+                _seenSettledComboIds.add(cb.id);
+              }
+            }
+            _initialSettledCombosLoaded = true;
+          } else {
+            for (final cb in parsed) {
+              if ((cb.status == 'WON' || cb.status == 'LOST') &&
+                  _seenSettledComboIds.add(cb.id)) {
+                _pendingComboResultModal = cb;
+                break;
+              }
+            }
+          }
           _combos
             ..clear()
-            ..addAll(decoded.whereType<Map<String, dynamic>>().map(_parseComboRecord));
+            ..addAll(parsed);
           notifyListeners();
         }
       }
@@ -722,30 +767,44 @@ class TailPulseStore extends ChangeNotifier {
       if (resp.statusCode == 200) {
         final decoded = jsonDecode(resp.body);
         if (decoded is List) {
+          final parsed = decoded.whereType<Map<String, dynamic>>().map((item) {
+            final ts = (item['placedAtEpochMs'] as num?)?.toInt();
+            return SettledSingleBetRecord(
+              id: (item['id'] as String?) ?? '',
+              marketId: (item['marketId'] as String?) ?? '',
+              symbol: (item['symbol'] as String?) ?? '',
+              roundId: (item['roundId'] as num?)?.toInt() ?? 1,
+              timeframeLabel: (item['timeframeLabel'] as String?) ?? '5m',
+              direction: (item['direction'] as String?) == 'DOWN'
+                  ? PredictionDirection.down
+                  : PredictionDirection.up,
+              stakeSol: (item['stakeSol'] as num?)?.toDouble() ?? 0.0,
+              lockedOdds: (item['lockedOdds'] as num?)?.toDouble() ?? 1.91,
+              entryPriceUsd: (item['entryPriceUsd'] as num?)?.toDouble() ?? 0.0,
+              won: item['won'] == true,
+              payoutSol: (item['payoutSol'] as num?)?.toDouble() ?? 0.0,
+              placedAt: ts != null
+                  ? DateTime.fromMillisecondsSinceEpoch(ts)
+                  : DateTime.now(),
+              txSignature: (item['txSignature'] as String?) ?? '',
+            );
+          }).toList();
+          if (!_initialSettledSinglesLoaded) {
+            for (final s in parsed) {
+              _seenSettledSingleIds.add(s.id);
+            }
+            _initialSettledSinglesLoaded = true;
+          } else {
+            for (final s in parsed) {
+              if (_seenSettledSingleIds.add(s.id)) {
+                _pendingSingleResultModal = s;
+                break;
+              }
+            }
+          }
           _settledSingles
             ..clear()
-            ..addAll(decoded.whereType<Map<String, dynamic>>().map((item) {
-              final ts = (item['placedAtEpochMs'] as num?)?.toInt();
-              return SettledSingleBetRecord(
-                id: (item['id'] as String?) ?? '',
-                marketId: (item['marketId'] as String?) ?? '',
-                symbol: (item['symbol'] as String?) ?? '',
-                roundId: (item['roundId'] as num?)?.toInt() ?? 1,
-                timeframeLabel: (item['timeframeLabel'] as String?) ?? '5m',
-                direction: (item['direction'] as String?) == 'DOWN'
-                    ? PredictionDirection.down
-                    : PredictionDirection.up,
-                stakeSol: (item['stakeSol'] as num?)?.toDouble() ?? 0.0,
-                lockedOdds: (item['lockedOdds'] as num?)?.toDouble() ?? 1.91,
-                entryPriceUsd: (item['entryPriceUsd'] as num?)?.toDouble() ?? 0.0,
-                won: item['won'] == true,
-                payoutSol: (item['payoutSol'] as num?)?.toDouble() ?? 0.0,
-                placedAt: ts != null
-                    ? DateTime.fromMillisecondsSinceEpoch(ts)
-                    : DateTime.now(),
-                txSignature: (item['txSignature'] as String?) ?? '',
-              );
-            }));
+            ..addAll(parsed);
           notifyListeners();
         }
       }
@@ -859,6 +918,8 @@ class TailPulseStore extends ChangeNotifier {
     }
   }
   SettledRoundRecord? get pendingSettlementModal => _pendingSettlementModal;
+  SettledSingleBetRecord? get pendingSingleResultModal => _pendingSingleResultModal;
+  ComboBetRecord? get pendingComboResultModal => _pendingComboResultModal;
 
   int get userRoundsPlayed => _userWins + _userLosses;
   double get userWinRatePct =>
@@ -1015,6 +1076,16 @@ class TailPulseStore extends ChangeNotifier {
 
   void clearPendingSettlementModal() {
     _pendingSettlementModal = null;
+    notifyListeners();
+  }
+
+  void clearPendingSingleResultModal() {
+    _pendingSingleResultModal = null;
+    notifyListeners();
+  }
+
+  void clearPendingComboResultModal() {
+    _pendingComboResultModal = null;
     notifyListeners();
   }
 

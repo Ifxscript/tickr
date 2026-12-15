@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 import '../models/market_models.dart';
-import '../services/solana_web_bridge.dart';
 import '../state/tailpulse_store.dart';
 import '../theme/tailpulse_theme.dart';
 import '../widgets/shared_components.dart';
@@ -475,8 +474,9 @@ class _BetsHistoryScreenState extends State<BetsHistoryScreen> {
 
   Widget _buildSettledSingleCard(TailPulseColors c, SettledSingleBetRecord bet) {
     final isUp = bet.direction == PredictionDirection.up;
-    final net = bet.netDeltaSol;
     final sideColor = isUp ? c.signalGreen : c.signalRed;
+    final resultColor = bet.won ? c.signalGreen : c.signalRed;
+    final resultBg = bet.won ? c.signalGreenTint : c.signalRedTint;
 
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
@@ -484,118 +484,84 @@ class _BetsHistoryScreenState extends State<BetsHistoryScreen> {
         color: c.card,
         borderRadius: BorderRadius.circular(18),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+      child: Row(
         children: [
-          Row(
-            children: [
-              TokenAvatar(
-                symbol: bet.symbol,
-                imageUrl: _tokenImageFor(bet.symbol),
-                size: 34,
-                circular: true,
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+          TokenAvatar(
+            symbol: bet.symbol,
+            imageUrl: _tokenImageFor(bet.symbol),
+            size: 36,
+            circular: true,
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
                   children: [
-                    Row(
-                      children: [
-                        Flexible(
-                          child: Text(
-                            '${bet.symbol} · ${bet.timeframeLabel}',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 14.5,
-                              fontWeight: FontWeight.w800,
-                              color: c.textPrimary,
-                              letterSpacing: -0.2,
-                            ),
-                          ),
+                    Flexible(
+                      child: Text(
+                        '${bet.symbol} · ${bet.timeframeLabel}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w800,
+                          color: c.textPrimary,
+                          letterSpacing: -0.2,
                         ),
-                        const SizedBox(width: 6),
-                        Text(
-                          '${isUp ? "▲ UP" : "▼ DOWN"} ${bet.lockedOdds.toStringAsFixed(2)}x',
-                          style: TailPulseTheme.mono(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w700,
-                            color: sideColor,
-                          ),
-                        ),
-                      ],
+                      ),
                     ),
-                    const SizedBox(height: 2),
+                    const SizedBox(width: 7),
                     Text(
-                      'Round #${bet.roundId} · Entry ${formatPriceUsd(bet.entryPriceUsd)}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TailPulseTheme.mono(fontSize: 11.5, color: c.textTertiary),
+                      '${isUp ? "▲ UP" : "▼ DOWN"} ${bet.lockedOdds.toStringAsFixed(2)}x',
+                      style: TailPulseTheme.mono(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                        color: sideColor,
+                      ),
                     ),
                   ],
                 ),
-              ),
-              const SizedBox(width: 8),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                    decoration: BoxDecoration(
-                      color: bet.won ? c.signalGreenTint : c.signalRedTint,
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                    child: Text(
-                      bet.won ? 'WON' : 'LOST',
-                      style: TailPulseTheme.mono(
-                        fontSize: 10,
-                        fontWeight: FontWeight.w800,
-                        color: bet.won ? c.signalGreen : c.signalRed,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    bet.won
-                        ? '+${bet.payoutSol.toStringAsFixed(3)} SOL'
-                        : '${net.toStringAsFixed(2)} SOL',
-                    style: TailPulseTheme.mono(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w800,
-                      color: bet.won ? c.signalGreen : c.signalRed,
-                    ),
-                  ),
-                ],
-              ),
-            ],
+                const SizedBox(height: 3),
+                Text(
+                  'Stake ${bet.stakeSol.toStringAsFixed(2)} SOL',
+                  style: TailPulseTheme.mono(fontSize: 11.5, color: c.textTertiary),
+                ),
+              ],
+            ),
           ),
-          const SizedBox(height: 10),
-          Divider(height: 1, color: c.border.withValues(alpha: 0.45)),
-          const SizedBox(height: 9),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          const SizedBox(width: 10),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              Text(
-                'Stake ${bet.stakeSol.toStringAsFixed(2)} SOL',
-                style: TailPulseTheme.mono(fontSize: 11.5, color: c.textTertiary),
-              ),
-              if (bet.txSignature.isNotEmpty)
-                InkWell(
-                  onTap: () => SolanaWebBridge.openExplorerTx(bet.txSignature),
-                  borderRadius: BorderRadius.circular(6),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-                    child: Text(
-                      'Solana Tx ↗',
-                      style: TailPulseTheme.mono(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                        color: c.textSecondary,
-                      ),
-                    ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                decoration: BoxDecoration(
+                  color: resultBg,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Text(
+                  bet.won ? 'WON' : 'LOST',
+                  style: TailPulseTheme.mono(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w900,
+                    color: resultColor,
+                    letterSpacing: 0.4,
                   ),
                 ),
+              ),
+              const SizedBox(height: 5),
+              Text(
+                bet.won
+                    ? '+${bet.payoutSol.toStringAsFixed(3)} SOL'
+                    : '-${bet.stakeSol.toStringAsFixed(2)} SOL',
+                style: TailPulseTheme.mono(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w900,
+                  color: resultColor,
+                ),
+              ),
             ],
           ),
         ],
@@ -631,37 +597,29 @@ class _BetsHistoryScreenState extends State<BetsHistoryScreen> {
               ),
               const SizedBox(width: 10),
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      '${combo.legs.length}-Leg Combo',
-                      style: TextStyle(
-                        fontSize: 14.5,
-                        fontWeight: FontWeight.w800,
-                        color: c.textPrimary,
-                        letterSpacing: -0.2,
-                      ),
-                    ),
-                    Text(
-                      'Combined odds ${combo.totalOdds.toStringAsFixed(2)}x',
-                      style: TailPulseTheme.mono(fontSize: 11.5, color: c.textTertiary),
-                    ),
-                  ],
+                child: Text(
+                  '${combo.legs.length}-Leg Combo · ${combo.totalOdds.toStringAsFixed(2)}x',
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                    color: c.textPrimary,
+                    letterSpacing: -0.2,
+                  ),
                 ),
               ),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
                 decoration: BoxDecoration(
                   color: statusBg,
                   borderRadius: BorderRadius.circular(999),
                 ),
                 child: Text(
-                  combo.status,
+                  won ? 'WON' : (lost ? 'LOST' : 'LIVE'),
                   style: TailPulseTheme.mono(
-                    fontSize: 10,
-                    fontWeight: FontWeight.w800,
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w900,
                     color: statusColor,
+                    letterSpacing: 0.4,
                   ),
                 ),
               ),
@@ -694,13 +652,13 @@ class _BetsHistoryScreenState extends State<BetsHistoryScreen> {
               ),
               Text(
                 won
-                    ? 'Paid +${combo.potentialPayoutSol.toStringAsFixed(3)} SOL'
+                    ? '+${combo.potentialPayoutSol.toStringAsFixed(3)} SOL'
                     : (lost
                         ? '-${combo.stakeSol.toStringAsFixed(2)} SOL'
                         : 'To win ${combo.potentialPayoutSol.toStringAsFixed(3)} SOL'),
                 style: TailPulseTheme.mono(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w800,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w900,
                   color: won
                       ? c.signalGreen
                       : (lost ? c.signalRed : c.signalGreen),

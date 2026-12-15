@@ -10,20 +10,34 @@ Future<void> showComboSlipSheet(
   BuildContext context, {
   required TailPulseStore store,
 }) {
+  final isDesktop = MediaQuery.sizeOf(context).width >= 680;
+  if (isDesktop) {
+    return showDialog<void>(
+      context: context,
+      barrierColor: Colors.black.withValues(alpha: 0.72),
+      builder: (_) => Dialog(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+        child: _ComboSlipSheet(store: store, isDialog: true),
+      ),
+    );
+  }
   return withMobileSheetChrome<void>(
     context,
     () => showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (_) => _ComboSlipSheet(store: store),
+      builder: (_) => _ComboSlipSheet(store: store, isDialog: false),
     ),
   );
 }
 
 class _ComboSlipSheet extends StatefulWidget {
-  const _ComboSlipSheet({required this.store});
+  const _ComboSlipSheet({required this.store, required this.isDialog});
   final TailPulseStore store;
+  final bool isDialog;
 
   @override
   State<_ComboSlipSheet> createState() => _ComboSlipSheetState();
@@ -80,13 +94,16 @@ class _ComboSlipSheetState extends State<_ComboSlipSheet> {
 
         return SafeArea(
           top: false,
+          bottom: !widget.isDialog,
           child: Container(
-            constraints: const BoxConstraints(maxWidth: 480),
+            constraints: const BoxConstraints(maxWidth: 460),
             margin: EdgeInsets.zero,
-            padding: const EdgeInsets.fromLTRB(18, 14, 18, 18),
+            padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
             decoration: BoxDecoration(
               color: c.chrome,
-              borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+              borderRadius: widget.isDialog
+                  ? BorderRadius.circular(20)
+                  : const BorderRadius.vertical(top: Radius.circular(24)),
             ),
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -254,6 +271,13 @@ class _ComboSlipSheetState extends State<_ComboSlipSheet> {
                       ),
                     ],
                   ),
+                  if (widget.store.comboSlipHasCorrelatedLegs) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      'Same-coin legs are linked, so their odds are reduced.',
+                      style: TextStyle(fontSize: 11.5, color: c.textTertiary),
+                    ),
+                  ],
                   const SizedBox(height: 4),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,

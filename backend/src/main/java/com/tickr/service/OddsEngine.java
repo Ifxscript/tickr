@@ -1,59 +1,68 @@
 package com.tickr.service;
 
 import com.tickr.model.TickrModels.*;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
- * Quantitative Multi-Factor Fixed-Odds Pricing Engine for tickr. (User Funds vs. House Vault).
+ * Sportsbook-style fixed-odds pricing engine for tickr. (House Vault = Bookmaker).
  *
- * Dynamically prices every market in real time using:
- * 1. Realized volatility (sigma) computed from live tick-by-tick priceHistory
- * 2. Live 15m Solana DEX order-flow imbalance (buys15m vs sells15m)
- * 3. Short-term price-history momentum slope + 24h CoinGecko % trend
- * 4. Volume-to-liquidity turnover & hourly run-rate projections
- * 5. Liquidity-adjusted & late-round dynamic house overround to protect the House Vault
- * 6. Real-time pool-imbalance exposure shading (Sybil & whale defense)
+ * Designed specifically for volatile, fat-tailed Solana memecoins:
+ * 1. Fat-tailed logistic probability models (no thin-tailed Gaussian explosions on 0.5% ticks).
+ * 2. Volatility floor protects against flat repeated CoinGecko polling ticks.
+ * 3. Smooth, monotonically differentiated Top 10 odds up to 35x — zero wall of identical 10.00x.
+ * 4. Real-time book balancing from actual locked vault payouts + auto-suspension at liability cap.
+ * 5. Risk-sized house overround distributed via the power method (longshots carry more margin).
+ * 6. Standard sportsbook tick ladder (always rounded down in the House's favour).
  */
 public final class OddsEngine {
-    private static final double MIN_ODDS = 1.05;
-    private static final double MAX_ODDS = 10.0;
+    private static final double MIN_ODDS = 1.01;
+    private static final double MAX_SHORT_ODDS = 12.0;   // 5m / 15m / 1h markets
+    private static final double MAX_LONGSHOT_ODDS = 35.0; // Top 10 race longshots
     public static final double LOCKED_SIDE_MAX_ODDS = 1.08;
+    public static final double MAX_COMBO_ODDS = 50.0;
+    public static final double SAME_COIN_COMBO_FACTOR = 0.60;
 
-    /** Live CoinGecko #10 and #11 Solana memecoin market caps (updated on every CoinGecko sync). */
-    public static volatile double top10CutoffMcapUsd = 36_500_000.0;
-    public static volatile double top11CutoffMcapUsd = 26_700_000.0;
+    private static final double FEED_LATENCY_SECONDS = 30.0;
+    private static final double SECONDS_PER_DAY = 86_400.0;
+
+    /** Live CoinGecko #10 and #11 Solana memecoin market caps & 24h moves (updated every sync). */
+    public static volatile double top10CutoffMcapUsd = 37_100_000.0;
+    public static volatile double top11CutoffMcapUsd = 27_000_000.0;
+    public static volatile double top10CutoffChange24hPct = -4.5;
+    public static volatile double top11CutoffChange24hPct = -5.6;
 
     private OddsEngine() {}
 
     public record OddsPair(double sideAOdds, double sideBOdds, double impliedProbA) {}
 
+    public record ComboPriceLeg(String symbol, double odds) {}
+
+    // ---------------------------------------------------------------------------------------
+    // Public API
+    // ---------------------------------------------------------------------------------------
+
     /**
-     * Returns true when a side is an obvious heavy favorite (e.g. #1-#3 staying Top 10,
-     * already-hit target/volume, or any side priced <= 1.08x) and must be locked to protect the House Vault.
+     * Locks obvious heavy-favorite sides to protect the House Vault while keeping bubble coins
+     * (#6-#17 on 24h, #4-#29 on 7d, and virtually all coins on 30d) open and playable on BOTH sides.
      */
     public static boolean isSideLocked(MarketState m, Direction dir) {
-        if (m.kind == MarketKind.SURVIVAL) {
-            // Entrenched Top 10 defenders cannot be farmed for free "Yes" payouts:
-            // - 24h: #1-#7 (or any Top 10 with >= $120M CoinGecko market cap) -> Lock YES, allow upset NO.
-            // - 7d:  #1-#5 (or any Top 10 with >= $250M CoinGecko market cap) -> Lock YES, allow upset NO.
+        if (m.kind == MarketKind.SURVIVAL && m.durationSeconds >= 86_400) {
+            // Entrenched Top 5 giants on 24h (or Top 3 on 7d): lock YES, keep differentiated upset NO open.
             if (dir == Direction.UP && m.trendingRank >= 1 && m.trendingRank <= 10) {
-                if (m.durationSeconds <= 86_400 && (m.trendingRank <= 7 || m.marketCapUsd >= 120_000_000)) {
+                if (m.durationSeconds <= 86_400 && (m.trendingRank <= 5 || m.marketCapUsd >= 90_000_000)) {
                     return true;
                 }
-                if (m.durationSeconds <= 604_800 && (m.trendingRank <= 5 || m.marketCapUsd >= 250_000_000)) {
+                if (m.durationSeconds <= 604_800 && (m.trendingRank <= 3 || m.marketCapUsd >= 180_000_000)) {
                     return true;
                 }
             }
-            // Deep-rank challengers cannot be farmed for free "No" payouts:
-            // - 24h: #20-#100 -> Lock NO, allow upset YES.
-            // - 7d:  #35-#100 -> Lock NO, allow upset YES.
+            // Distant challengers: lock NO, keep differentiated upset YES open.
             if (dir == Direction.DOWN) {
-                if (m.durationSeconds <= 86_400 && m.trendingRank >= 20) {
-                    return true;
-                }
-                if (m.durationSeconds <= 604_800 && m.trendingRank >= 35) {
-                    return true;
-                }
+                if (m.durationSeconds <= 86_400 && m.trendingRank >= 18) return true;
+                if (m.durationSeconds <= 604_800 && m.trendingRank >= 30) return true;
             }
         }
         if (m.kind == MarketKind.TARGET && dir == Direction.UP
@@ -69,10 +78,7 @@ public final class OddsEngine {
         return odds <= LOCKED_SIDE_MAX_ODDS;
     }
 
-    /**
-     * Global Per-Round Net Liability Cap (wallet-agnostic Sybil & whale-manipulation defense).
-     * Scaled directly to CoinGecko's live DEX pool liquidityUsd.
-     */
+    /** Per-round net liability cap per side (across all wallets), scaled to live DEX pool depth. */
     public static double computeMaxRoundLiabilitySol(MarketState m) {
         double liq = m.liquidityUsd;
         if (liq >= 2_000_000) return 10.0;
@@ -82,342 +88,353 @@ public final class OddsEngine {
     }
 
     public static OddsPair computeOdds(MarketState m) {
-        double probA = switch (m.kind) {
-            case UP_DOWN -> computeUpDownProb(m);
-            case BATTLE -> computeBattleProb(m);
-            case BUY_SELL -> computeFlowProb(m);
-            case TARGET -> computeTargetProb(m);
-            case VOLUME -> computeVolumeProb(m);
-            case SURVIVAL -> computeSurvivalProb(m);
-        };
+        // 1. Fair probability from fat-tailed model matching exact settlement rules.
+        double fairA = clamp(fairProbability(m), 0.0025, 0.9975);
 
-        // Dynamic Odds Shading: as real SOL piles onto one side across any number of wallets,
-        // automatically shorten that side's odds and lengthen the opposite side's odds.
-        double capSol = computeMaxRoundLiabilitySol(m);
-        double imbalanceSol = m.upPoolSol - m.downPoolSol;
-        double shade = clamp(imbalanceSol / Math.max(capSol, 0.25), -1.0, 1.0) * 0.24;
-        probA = clamp(probA + shade, 0.06, 0.93);
-        double probB = 1.0 - probA;
+        // 2. Book balancing from real locked payout exposure.
+        double capSol = Math.max(0.25, computeMaxRoundLiabilitySol(m));
+        double liabA = sideLiabilitySol(m, Direction.UP);
+        double liabB = sideLiabilitySol(m, Direction.DOWN);
+        double lean = clamp((liabA - liabB) / (2.0 * capSol), -1.0, 1.0) * 0.10;
+        double pA = clamp(fairA + lean, 0.0025, 0.9975);
 
-        // Liquidity-adjusted & late-round dynamic house overround to protect the House Vault.
-        double efficiency = computePayoutEfficiency(m);
+        // 3. Risk-sized house margin distributed via the power method.
+        double margin = computeMargin(m);
+        double k = solvePowerExponent(pA, margin);
+        double maxOdds = (m.kind == MarketKind.SURVIVAL && m.durationSeconds >= 86_400)
+                ? MAX_LONGSHOT_ODDS
+                : MAX_SHORT_ODDS;
 
-        double oddsA = round2(clamp(efficiency / probA, MIN_ODDS, MAX_ODDS));
-        double oddsB = round2(clamp(efficiency / probB, MIN_ODDS, MAX_ODDS));
-        return new OddsPair(oddsA, oddsB, probA);
+        double rawA = 1.0 / Math.pow(pA, k);
+        double rawB = 1.0 / Math.pow(1.0 - pA, k);
+
+        // 4. Round down to sportsbook price ladder.
+        double oddsA = toLadder(clamp(rawA, MIN_ODDS, maxOdds));
+        double oddsB = toLadder(clamp(rawB, MIN_ODDS, maxOdds));
+
+        // Auto-suspend a side once its liability cap is filled.
+        if (liabA >= capSol * 0.98) oddsA = MIN_ODDS;
+        if (liabB >= capSol * 0.98) oddsB = MIN_ODDS;
+
+        return new OddsPair(oddsA, oddsB, fairA);
     }
 
     /**
-     * Vault-protecting dynamic payout efficiency (house margin):
-     * - Deep liquidity (>= $2M): ~5% overround (0.95)
-     * - Mid liquidity ($500K-$2M): ~6.5% overround (0.935)
-     * - Small liquidity ($100K-$500K): ~8% overround (0.92)
-     * - Micro liquidity (< $100K): ~10% overround (0.90)
-     * - Final 25% of round: extra 2.5% margin against late-round sniping.
+     * Sportsbook Combo pricing: multiplies leg odds (compounding margin naturally) and applies
+     * a same-coin correlation haircut when 2+ legs reference the same token.
      */
-    private static double computePayoutEfficiency(MarketState m) {
-        double liq = m.liquidityUsd;
-        double eff;
-        if (liq >= 2_000_000) eff = 0.950;
-        else if (liq >= 500_000) eff = 0.935;
-        else if (liq >= 100_000) eff = 0.920;
-        else eff = 0.900;
-
-        double dur = Math.max(60.0, m.durationSeconds);
-        double remFrac = clamp(m.secondsRemaining / dur, 0.0, 1.0);
-        if (remFrac < 0.25) {
-            eff -= (0.25 - remFrac) * 0.10; // up to -2.5% extra margin near expiry
+    public static double priceCombo(List<ComboPriceLeg> legs) {
+        if (legs == null || legs.isEmpty()) return 1.0;
+        Map<String, List<Double>> bySymbol = new HashMap<>();
+        for (ComboPriceLeg leg : legs) {
+            String key = leg.symbol() == null ? "" : leg.symbol().trim().toUpperCase();
+            bySymbol.computeIfAbsent(key, x -> new ArrayList<>()).add(leg.odds());
         }
-        return clamp(eff, 0.87, 0.955);
+        double total = 1.0;
+        for (List<Double> group : bySymbol.values()) {
+            group.sort((a, b) -> Double.compare(b, a));
+            for (int i = 0; i < group.size(); i++) {
+                double o = group.get(i);
+                total *= i == 0 ? o : 1.0 + (o - 1.0) * SAME_COIN_COMBO_FACTOR;
+            }
+        }
+        return Math.floor(Math.min(MAX_COMBO_ODDS, total) * 100.0) / 100.0;
+    }
+
+    // ---------------------------------------------------------------------------------------
+    // Step 1: Fat-tailed fair probability models
+    // ---------------------------------------------------------------------------------------
+
+    private static double fairProbability(MarketState m) {
+        return switch (m.kind) {
+            case UP_DOWN, BATTLE -> digitalProb(m, m.startPriceUsd, false);
+            case TARGET -> digitalProb(m, m.targetPriceUsd, true);
+            case BUY_SELL -> flowProb(m);
+            case VOLUME -> volumeProb(m);
+            case SURVIVAL -> survivalProb(m);
+        };
     }
 
     /**
-     * 5m / 15m Up or Down: Digital-option style Phi(d2) pricing using:
-     * - Live log-distance ln(current / entry)
-     * - Realized tick volatility sigma from priceHistory scaled by sqrt(remaining time)
-     * - Live 15m DEX buy/sell order-flow drift + short-term history slope + 24h momentum
+     * Fat-tailed logistic digital probability P(TWAP at expiry >= refPrice).
+     * Uses realistic Solana memecoin volatility floors so a 0.5% tick never explodes to 1.01x/10x.
      */
-    private static double computeUpDownProb(MarketState m) {
-        if (m.startPriceUsd <= 0 || m.currentPriceUsd <= 0) return 0.50;
+    private static double digitalProb(MarketState m, double refPrice, boolean isTarget) {
+        if (refPrice <= 0 || m.currentPriceUsd <= 0) return 0.5;
+        if (isTarget && m.currentPriceUsd >= refPrice) return 0.96;
 
-        double logDist = Math.log(m.currentPriceUsd / m.startPriceUsd); // e.g. +0.005 for +0.5%
-        double dur = Math.max(60.0, m.durationSeconds);
-        double remFrac = clamp(m.secondsRemaining / dur, 0.03, 1.0);
+        double sigmaSec = sigmaPerSecond(m);
+        double rem = Math.max(5.0, m.secondsRemaining);
+        double w = Math.max(0.0, Math.min(m.twapWindowSeconds, rem));
+        double effSeconds = Math.max(rem * 0.45, rem - (0.55 * w)) + FEED_LATENCY_SECONDS;
+        double sigma = Math.max(isTarget ? 0.014 : 0.0045, sigmaSec * Math.sqrt(effSeconds));
 
-        // Realized round-scale volatility (as a fraction, e.g. 0.004 = 0.4% per round)
-        double roundVol = computeRoundVolatility(m);
-        double remVol = Math.max(0.0008, roundVol * Math.sqrt(remFrac));
+        double flow = orderFlowSignal(m);
+        double slope = clamp(historySlopePct(m) / 2.5, -1.0, 1.0);
+        double drift = (flow * 0.14 + slope * 0.08) * sigma;
 
-        // Multi-factor drift from live DEX buy/sell flow, recent price slope, and 24h trend
-        double flowSig = computeOrderFlowSignal(m);         // [-1, +1]
-        double slopeSig = clamp(computeHistorySlopePct(m) / 2.0, -1.0, 1.0);
-        double mom24h = clamp(m.change24hPct / 40.0, -1.0, 1.0);
-        double drift = (flowSig * 0.28 + slopeSig * 0.22 + mom24h * 0.14) * remVol;
-
-        double z = (logDist + drift) / remVol;
-        return clamp(normalCdf(z), 0.07, 0.93);
+        double z = (Math.log(m.currentPriceUsd / refPrice) + drift) / sigma;
+        // Logistic CDF (heavier tails than Gaussian — matches real memecoin jump distribution).
+        return logisticCdf(z, 1.45);
     }
 
     /**
-     * Head-to-Head Battles: blends live round % delta, tick-history velocity,
-     * 15m DEX buy/sell pressure, 24h CoinGecko momentum, and liquidity depth.
+     * Rolling 15m DEX buy/sell flow probability.
+     * Accounts for the remaining turnover window and realistic memecoin buy/sell burstiness.
      */
-    private static double computeBattleProb(MarketState m) {
-        double dur = Math.max(60.0, m.durationSeconds);
-        double elapsedFrac = clamp((dur - m.secondsRemaining) / dur, 0.0, 1.0);
-
-        double tickDeltaPct = m.startPriceUsd > 0
-                ? ((m.currentPriceUsd - m.startPriceUsd) / m.startPriceUsd) * 100.0
-                : 0.0;
-        double slopePct = computeHistorySlopePct(m);
-        double flowSig = computeOrderFlowSignal(m);
-        double mom24h = clamp(m.change24hPct / 30.0, -1.2, 1.2);
-        double volScale = Math.max(0.45, computeRoundVolatility(m) * 100.0);
-
-        // Weight live price lead heavier as round approaches settlement.
-        double liveLead = (tickDeltaPct / volScale) * (0.45 + 0.85 * elapsedFrac);
-        double preFactors = (mom24h * 0.35 + flowSig * 0.45 + clamp(slopePct / volScale, -1.0, 1.0) * 0.30)
-                * (1.0 - 0.45 * elapsedFrac);
-
-        return clamp(normalCdf(liveLead + preFactors), 0.14, 0.86);
-    }
-
-    /**
-     * DEX Swap Flow: Bayesian Beta-Binomial shrinkage on live 15m buys vs sells,
-     * boosted by elapsed window progress, live price-history slope, and 24h momentum.
-     */
-    private static double computeFlowProb(MarketState m) {
+    private static double flowProb(MarketState m) {
         int buys = Math.max(0, m.buys15m);
         int sells = Math.max(0, m.sells15m);
-        int total = buys + sells;
+        int n = buys + sells;
+        if (n < 2) return 0.50;
 
-        double dur = Math.max(60.0, m.durationSeconds);
-        double elapsedFrac = clamp((dur - m.secondsRemaining) / dur, 0.0, 1.0);
-
-        // Prior mean nudged slightly by recent price slope & 24h momentum
-        double slopeNudge = clamp(computeHistorySlopePct(m) / 5.0, -0.10, 0.10);
-        double momNudge = clamp(m.change24hPct / 150.0, -0.06, 0.06);
-        double priorMean = clamp(0.50 + slopeNudge + momNudge, 0.36, 0.64);
-
-        if (total < 3) return priorMean;
-
-        // Bayesian shrinkage: stronger confidence with more swaps and less time remaining
-        double priorWeight = 16.0 * (1.0 - 0.45 * elapsedFrac);
-        double shrunkBuyShare = (buys + priorWeight * priorMean) / (total + priorWeight);
-
-        // Convert lead in buy-share into final-winner probability
-        double stdErr = 0.5 / Math.sqrt(Math.max(12.0, total * (1.0 + elapsedFrac)));
-        double z = (shrunkBuyShare - 0.50) / Math.max(0.06, stdErr * (1.4 - 0.6 * elapsedFrac));
-        return clamp(normalCdf(z), 0.10, 0.90);
-    }
-
-    /**
-     * Price Breakout Target: Barrier-touch probability from log-distance to target,
-     * realized volatility from priceHistory, remaining time, live DEX buy flow, and 24h momentum.
-     */
-    private static double computeTargetProb(MarketState m) {
-        if (m.targetPriceUsd <= 0 || m.currentPriceUsd <= 0) return 0.35;
-        if (m.currentPriceUsd >= m.targetPriceUsd) return 0.94; // Locks Yes
-
-        double logDistToTarget = Math.log(m.targetPriceUsd / m.currentPriceUsd); // > 0
         double dur = Math.max(300.0, m.durationSeconds);
-        double remFrac = clamp(m.secondsRemaining / dur, 0.04, 1.0);
+        double remFrac = clamp((Math.max(0, m.secondsRemaining) + FEED_LATENCY_SECONDS) / dur, 0.08, 1.0);
 
-        // Volatility scaled to remaining time in the target window
-        double baseVol = Math.max(0.012, computeRoundVolatility(m) * 1.8);
-        double remVol = Math.max(0.004, baseVol * Math.sqrt(remFrac));
+        // Shrink toward 50% when sample count is small or plenty of time remains.
+        double priorWeight = 14.0 + 18.0 * remFrac;
+        double shrunkBuyShare = (buys + 0.5 * priorWeight) / (n + priorWeight);
 
-        // Drift from live order flow + 24h momentum + recent history velocity
-        double flowSig = computeOrderFlowSignal(m);
-        double slopeSig = clamp(computeHistorySlopePct(m) / 3.0, -1.0, 1.0);
-        double mom24h = clamp(m.change24hPct / 50.0, -1.0, 1.0);
-        double drift = (flowSig * 0.25 + slopeSig * 0.20 + mom24h * 0.22) * remVol;
-
-        // Reflection-principle style touch probability ~ 1.65 * Phi((-dist + drift) / remVol)
-        double z = (-logDistToTarget + drift) / remVol;
-        double touchProb = 1.65 * normalCdf(z);
-        return clamp(touchProb, 0.09, 0.88);
+        double sd = Math.max(0.08, 0.18 * Math.sqrt(remFrac) + 0.35 / Math.sqrt(n + 10.0));
+        double z = (shrunkBuyShare - 0.50) / sd;
+        return logisticCdf(z, 1.55);
     }
 
     /**
-     * 1h Volume Surge: projects remaining-window volume using current 1h volume progress,
-     * 24h average hourly run-rate, live 15m swap velocity, and remaining time.
+     * 1h Volume Surge probability: blends current hourly run-rate with 24h average pace.
      */
-    private static double computeVolumeProb(MarketState m) {
-        double target = m.volumeTargetUsd > 0 ? m.volumeTargetUsd : 5_000_000.0;
-        if (m.volume1hUsd >= target) return 0.94; // Locks Yes
+    private static double volumeProb(MarketState m) {
+        double target = m.volumeTargetUsd > 0 ? m.volumeTargetUsd : 50_000.0;
+        double v1h = Math.max(0.0, m.volume1hUsd);
+        if (v1h >= target) return 0.96;
 
         double dur = Math.max(600.0, m.durationSeconds);
-        double remFrac = clamp(m.secondsRemaining / dur, 0.03, 1.0);
-        double elapsedFrac = 1.0 - remFrac;
+        double remFrac = clamp((Math.max(0, m.secondsRemaining) + FEED_LATENCY_SECONDS) / dur, 0.05, 1.0);
+        double baselineHourly = m.volume24hUsd > 0 ? m.volume24hUsd / 24.0 : Math.max(v1h, target * 0.70);
 
-        double progress = clamp(m.volume1hUsd / target, 0.0, 1.0);
-        double baselineHourly = m.volume24hUsd > 0 ? (m.volume24hUsd / 24.0) : target * 0.75;
-        // Live 15m swap activity boost (high activity accelerates volume)
-        int swaps15m = m.buys15m + m.sells15m;
-        double activityMult = swaps15m > 0 ? clamp(0.75 + Math.log1p(swaps15m) * 0.14, 0.75, 1.55) : 1.0;
+        // Expected ending 1h rolling volume
+        double pace = 0.55 * Math.max(v1h, baselineHourly * 0.4) + 0.45 * baselineHourly;
+        double expected = Math.max(1.0, (1.0 - remFrac) * v1h + remFrac * pace * 1.15);
 
-        // Projected remaining volume if pace continues
-        double currentPaceHourly = elapsedFrac > 0.15 ? (m.volume1hUsd / elapsedFrac) : baselineHourly;
-        double blendedPace = 0.55 * currentPaceHourly + 0.45 * baselineHourly * activityMult;
-        double expectedTotal = m.volume1hUsd + blendedPace * remFrac;
-
-        double ratio = expectedTotal / target;
-        double z = (ratio - 1.0) / Math.max(0.18, 0.42 * Math.sqrt(remFrac));
-        double prob = 0.65 * normalCdf(z) + 0.35 * progress;
-        return clamp(prob, 0.10, 0.89);
+        double sigma = Math.max(0.28, 0.65 * Math.sqrt(remFrac));
+        double z = Math.log(expected / target) / sigma;
+        return logisticCdf(z, 1.45);
     }
 
     /**
-     * Top 10 Race (#1-#100 across 24h / 7d / 30d):
-     * Uses the LIVE CoinGecko #10 and #11 Market Cap cutoff gap (log-normal relative jump math)
-     * divided by timeframe-scaled volatility sigma * sqrt(days), plus live 24h momentum & DEX flow.
-     *
-     * Result: No free money on entrenched Top 10 defenders (#1-#9) or distant challengers (#11-#100)
-     * on 24h — any side with > 86% true probability automatically prices <= 1.08x and locks!
+     * Top 10 Race (#1-#100 across 24h / 7d / 30d) + 15m Trending Survival:
+     * Uses fat-tailed log-market-cap distance to the live CoinGecko #10/#11 cutoff plus rank-slot
+     * difficulty and live 24h momentum. Every rank from #1 to #100 gets its own realistic, smooth
+     * price — bubble coins (#6-#17 on 24h) stay playable on BOTH sides, while giants (#1-#5) and
+     * deep challengers (#18+) get smoothly differentiated upset odds up to 35x instead of a flat 10x.
      */
-    private static double computeSurvivalProb(MarketState m) {
+    private static double survivalProb(MarketState m) {
+        // Short-term 15m Trending Survival (non-Top-10 race)
+        if (m.durationSeconds < 86_400) {
+            int r = m.trendingRank > 0 ? m.trendingRank : 6;
+            double flow = orderFlowSignal(m);
+            double mom = clamp(m.change24hPct / 60.0, -0.6, 0.6);
+            double z = (8.5 - r) * 0.24 + flow * 0.45 + mom * 0.35;
+            return clamp(logisticCdf(z, 1.2), 0.14, 0.86);
+        }
+
         int rank = m.trendingRank > 0 ? m.trendingRank : 8;
-        double days = Math.max(1.0, m.durationSeconds / 86_400.0);
+        double days = Math.max(1.0, m.durationSeconds / SECONDS_PER_DAY);
 
-        // Relative daily market-cap volatility (~20%/day baseline, higher if coin is actively swinging)
-        double coinDailyVol = clamp(0.18 + Math.abs(m.change24hPct) / 250.0, 0.18, 0.38);
-        double horizonVol = coinDailyVol * Math.sqrt(days);
-
-        // Live CoinGecko momentum & DEX buy/sell flow drift
-        double mom24h = clamp(m.change24hPct / 50.0, -1.0, 1.0);
-        double flowSig = computeOrderFlowSignal(m);
-        double drift = (mom24h * 0.14 + flowSig * 0.08) * Math.sqrt(days);
-
+        // Two Solana memecoins share ~70% SOL beta, so their *relative* daily spread volatility
+        // is ~16-22% (not 40%!), lifted moderately by live volume/mcap turnover & momentum divergence.
         double mcap = m.marketCapUsd;
         double cut10 = Math.max(1_000_000.0, top10CutoffMcapUsd);
         double cut11 = Math.max(1_000_000.0, top11CutoffMcapUsd);
+        double refChg24h = rank <= 10 ? top11CutoffChange24hPct : top10CutoffChange24hPct;
+
+        // Relative momentum divergence vs the cutoff coin (strips out shared SOL market moves!)
+        double relMomPct = m.change24hPct - refChg24h;
+        double turnover = (mcap > 0 && m.volume24hUsd > 0)
+                ? clamp(m.volume24hUsd / mcap, 0.0, 1.5)
+                : 0.10;
+
+        double relDailyVol = clamp(
+                0.155 + turnover * 0.09 + Math.abs(relMomPct) / 220.0,
+                0.155,
+                0.28
+        );
+        double horizonVol = relDailyVol * Math.sqrt(days);
+
+        double flowSig = orderFlowSignal(m);
+        double drift = (clamp(relMomPct / 35.0, -1.0, 1.0) * 0.09 + flowSig * 0.04) * Math.sqrt(days);
 
         if (rank <= 10) {
-            // How far above #11's live CoinGecko market cap is this defender?
-            double logGap;
-            if (mcap > 0) {
-                // Even #10 has a real cushion if mcap > #11's mcap
-                logGap = Math.log(Math.max(mcap, cut11 * 0.95) / cut11);
-            } else {
-                // Fallback if CoinGecko mcap missing: rank-based cushion
-                logGap = (11 - rank) * 0.18;
-            }
-            // Also factor rank buffer (#1-#7 need multiple coins to pass them, not just #11)
-            double rankBuffer = Math.max(0, 10 - rank) * 0.12;
-            double z = (logGap + rankBuffer + drift) / horizonVol;
-            return clamp(normalCdf(z), 0.45, 0.985);
+            // Defender: market-cap cushion above #11 + extra rank slots
+            double logGap = mcap > 0
+                    ? Math.log(Math.max(mcap, cut11 * 1.01) / cut11)
+                    : (11 - rank) * 0.22;
+            double rankCushion = Math.pow(10 - rank, 1.05) * 0.065;
+            double z = (logGap + rankCushion + drift) / horizonVol;
+            return clamp(logisticCdf(z, 1.05), 0.50, 0.9975);
         } else {
-            // Challenger (#11-#100): must jump above #10's live CoinGecko market cap
-            double logGapNeeded;
-            if (mcap > 0) {
-                logGapNeeded = Math.log(Math.max(cut10, mcap * 1.02) / mcap);
-            } else {
-                logGapNeeded = 0.25 + (rank - 11) * 0.10;
-            }
-            // Extra rank hurdle: #15 has to pass 5 other coins, not just #10
-            double rankHurdle = Math.max(0, rank - 11) * 0.08;
-            double z = (-logGapNeeded - rankHurdle + drift) / horizonVol;
-            return clamp(normalCdf(z), 0.04, 0.42);
+            // Challenger (#11-#100): exact market-cap jump needed above #10 + queue slots ahead
+            double logGapNeeded = mcap > 0
+                    ? Math.log(Math.max(cut10, mcap * 1.01) / mcap)
+                    : 0.28 + (rank - 11) * 0.12;
+            double queueHurdle = Math.pow(rank - 11, 0.78) * 0.065;
+            // High-turnover challengers have a slight breakout edge
+            double turnoverEdge = clamp((turnover - 0.12) * 0.08, -0.02, 0.06);
+            double z = (-logGapNeeded - queueHurdle - 0.04 + turnoverEdge + drift) / horizonVol;
+            return clamp(logisticCdf(z, 1.05), 0.0025, 0.48);
         }
     }
 
-    /**
-     * Estimates per-round fractional volatility from live tick-by-tick priceHistory,
-     * blended with 24h absolute % change and pool liquidity depth.
-     */
-    private static double computeRoundVolatility(MarketState m) {
-        double durMinutes = Math.max(1.0, m.durationSeconds / 60.0);
-        // Baseline from 24h change scaled down to round duration via sqrt(t)
-        double dailyAbs = Math.max(0.04, Math.min(0.65, Math.abs(m.change24hPct) / 100.0 + 0.06));
-        double priorRoundVol = dailyAbs * Math.sqrt(durMinutes / 1440.0);
+    // ---------------------------------------------------------------------------------------
+    // Step 2: Real exposure from locked payouts
+    // ---------------------------------------------------------------------------------------
 
-        // Thinner liquidity pools have higher intrinsic volatility
-        if (m.liquidityUsd < 100_000) priorRoundVol *= 1.45;
-        else if (m.liquidityUsd < 500_000) priorRoundVol *= 1.20;
+    private static double sideLiabilitySol(MarketState m, Direction dir) {
+        double payout = dir == Direction.UP ? m.upPayoutSol : m.downPayoutSol;
+        double stake = dir == Direction.UP ? m.upPoolSol : m.downPoolSol;
+        return Math.max(0.0, payout - stake);
+    }
+
+    // ---------------------------------------------------------------------------------------
+    // Step 3: Risk-sized house overround (power method)
+    // ---------------------------------------------------------------------------------------
+
+    static double computeMargin(MarketState m) {
+        double liq = m.liquidityUsd;
+        double margin;
+        if (liq >= 2_000_000) margin = 0.045;
+        else if (liq >= 500_000) margin = 0.055;
+        else if (liq >= 100_000) margin = 0.070;
+        else margin = 0.085;
+
+        margin += switch (m.kind) {
+            case SURVIVAL -> 0.025;
+            case VOLUME, BUY_SELL -> 0.020;
+            case TARGET -> 0.015;
+            default -> 0.0;
+        };
+
+        if (!m.liveCoinGeckoBacked) margin += 0.010;
+
+        double dur = Math.max(60.0, m.durationSeconds);
+        double remFrac = clamp(m.secondsRemaining / dur, 0.0, 1.0);
+        if (remFrac < 0.25) margin += (0.25 - remFrac) * 0.10;
+
+        return clamp(margin, 0.045, 0.15);
+    }
+
+    private static double solvePowerExponent(double p, double margin) {
+        double target = 1.0 + margin;
+        double lo = 0.01, hi = 1.0;
+        for (int i = 0; i < 60; i++) {
+            double mid = 0.5 * (lo + hi);
+            double sum = Math.pow(p, mid) + Math.pow(1.0 - p, mid);
+            if (sum > target) lo = mid;
+            else hi = mid;
+        }
+        return 0.5 * (lo + hi);
+    }
+
+    // ---------------------------------------------------------------------------------------
+    // Step 4: Sportsbook price ladder (always rounded down)
+    // ---------------------------------------------------------------------------------------
+
+    static double toLadder(double odds) {
+        double step;
+        if (odds < 2.0) step = 0.01;
+        else if (odds < 3.0) step = 0.02;
+        else if (odds < 5.0) step = 0.05;
+        else if (odds < 10.0) step = 0.10;
+        else if (odds < 20.0) step = 0.50;
+        else step = 1.00;
+        double r = Math.floor(odds / step + 1e-9) * step;
+        return Math.round(r * 100.0) / 100.0;
+    }
+
+    // ---------------------------------------------------------------------------------------
+    // Volatility & live data signals
+    // ---------------------------------------------------------------------------------------
+
+    /**
+     * Per-second volatility with a realistic memecoin floor.
+     * Flat repeated CoinGecko polling ticks can NEVER crush sigma below the coin's baseline floor;
+     * realized volatility can only lift sigma higher when the coin is actively pumping/dumping.
+     */
+    private static double sigmaPerSecond(MarketState m) {
+        // Baseline daily volatility floor by asset tier (memecoins are genuinely volatile!)
+        double tierDailyFloor;
+        if (m.marketCapUsd >= 500_000_000 || "SOL".equalsIgnoreCase(m.symbol)) {
+            tierDailyFloor = 0.09; // SOL / large-cap
+        } else if (m.marketCapUsd >= 40_000_000 || m.liquidityUsd >= 2_000_000) {
+            tierDailyFloor = 0.18; // Top 10 major memecoins (TRUMP, PENGU, BONK, WIF, FARTCOIN)
+        } else if (m.liquidityUsd >= 300_000) {
+            tierDailyFloor = 0.28; // Mid-cap Solana memecoins
+        } else {
+            tierDailyFloor = 0.42; // Micro-cap DEX trenches
+        }
+
+        double dailyPrior = clamp(
+                Math.max(tierDailyFloor, Math.abs(m.change24hPct) / 100.0 * 0.85 + 0.10),
+                tierDailyFloor,
+                0.75
+        );
+        double priorSec = dailyPrior / Math.sqrt(SECONDS_PER_DAY);
 
         List<PriceSample> hist = m.priceHistory;
-        if (hist == null || hist.size() < 4) {
-            return clamp(priorRoundVol, 0.0025, 0.12);
-        }
+        if (hist == null || hist.size() < 6) return priorSec;
 
-        // Compute realized tick-to-tick log-return standard deviation over recent samples
-        int start = Math.max(1, hist.size() - 24);
         double sumSq = 0.0;
-        int n = 0;
-        for (int i = start; i < hist.size(); i++) {
+        int movedTicks = 0;
+        for (int i = 1; i < hist.size(); i++) {
             double p0 = hist.get(i - 1).priceUsd();
             double p1 = hist.get(i).priceUsd();
-            if (p0 > 0 && p1 > 0) {
+            if (p0 > 0 && p1 > 0 && p0 != p1) {
                 double r = Math.log(p1 / p0);
                 sumSq += r * r;
-                n++;
+                movedTicks++;
             }
         }
-        if (n < 3) return clamp(priorRoundVol, 0.0025, 0.12);
+        double spanSec = (hist.get(hist.size() - 1).timestampMs() - hist.get(0).timestampMs()) / 1000.0;
+        if (spanSec < 15.0 || movedTicks < 2) return priorSec;
 
-        double perTickVol = Math.sqrt(sumSq / n);
-        // Scale ~3s tick vol to full round duration
-        double ticksPerRound = Math.max(10.0, m.durationSeconds / 3.0);
-        double realizedRoundVol = perTickVol * Math.sqrt(ticksPerRound);
-
-        // Blend realized tick volatility with CoinGecko 24h prior (prevents flat-tick overconfidence)
-        double blended = 0.55 * realizedRoundVol + 0.45 * priorRoundVol;
-        return clamp(blended, 0.0025, 0.15);
+        double realizedSec = Math.sqrt(sumSq / spanSec);
+        // Never allow stale/flat polling ticks to crush volatility below the coin's floor!
+        return clamp(Math.max(priorSec, 0.55 * realizedSec + 0.45 * priorSec), priorSec, priorSec * 3.5);
     }
 
-    /**
-     * Live 15m DEX buy/sell pressure in [-1, +1] with Bayesian damping for low swap counts.
-     */
-    private static double computeOrderFlowSignal(MarketState m) {
+    private static double orderFlowSignal(MarketState m) {
         int buys = Math.max(0, m.buys15m);
         int sells = Math.max(0, m.sells15m);
         int total = buys + sells;
         if (total == 0) return 0.0;
-        return clamp((buys - sells) / (total + 12.0), -1.0, 1.0);
+        return clamp((buys - sells) / (total + 14.0), -1.0, 1.0);
     }
 
-    /**
-     * Recent short-term % price slope from priceHistory (last 4 ticks vs earlier window).
-     */
-    private static double computeHistorySlopePct(MarketState m) {
+    private static double historySlopePct(MarketState m) {
         List<PriceSample> hist = m.priceHistory;
         if (hist == null || hist.size() < 6) return 0.0;
         int n = hist.size();
         int recentStart = Math.max(0, n - 4);
         int earlierStart = Math.max(0, n - 12);
+        int earlierCount = recentStart - earlierStart;
+        if (earlierCount <= 0) return 0.0;
         double recentAvg = 0.0;
         for (int i = recentStart; i < n; i++) recentAvg += hist.get(i).priceUsd();
         recentAvg /= (n - recentStart);
-
         double earlierAvg = 0.0;
-        int earlierCount = recentStart - earlierStart;
-        if (earlierCount <= 0) return 0.0;
         for (int i = earlierStart; i < recentStart; i++) earlierAvg += hist.get(i).priceUsd();
         earlierAvg /= earlierCount;
-
         if (earlierAvg <= 0) return 0.0;
         return ((recentAvg - earlierAvg) / earlierAvg) * 100.0;
     }
 
-    /**
-     * Standard Normal CDF Phi(x) via Abramowitz & Stegun fast approximation (max error < 1.5e-7).
-     */
-    private static double normalCdf(double x) {
-        double sign = x < 0 ? -1.0 : 1.0;
-        double z = Math.abs(x) / Math.sqrt(2.0);
-        double t = 1.0 / (1.0 + 0.3275911 * z);
-        double poly = (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t
-                - 0.284496736) * t + 0.254829592) * t;
-        double erf = 1.0 - poly * Math.exp(-z * z);
-        return 0.5 * (1.0 + sign * erf);
+    /** Fat-tailed logistic CDF: 1 / (1 + exp(-scale * x)). */
+    private static double logisticCdf(double x, double scale) {
+        double v = clamp(x * scale, -18.0, 18.0);
+        return 1.0 / (1.0 + Math.exp(-v));
     }
 
     private static double clamp(double v, double lo, double hi) {
         return Math.max(lo, Math.min(hi, v));
-    }
-
-    private static double round2(double v) {
-        return Math.round(v * 100.0) / 100.0;
     }
 }

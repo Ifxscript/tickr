@@ -769,87 +769,106 @@ class CoinGeckoAttributionFooter extends StatelessWidget {
 }
 
 void showSafetyGuardrailsSheet(BuildContext context, MemecoinMarket market) {
+  Widget buildBody(BuildContext ctx, {required bool isDialog}) {
+    final c = ctx.tp;
+    final verified = market.tier == LiquidityTier.verified;
+    return Container(
+      constraints: const BoxConstraints(maxWidth: 440),
+      padding: EdgeInsets.fromLTRB(20, isDialog ? 18 : 8, 20, 22),
+      decoration: BoxDecoration(
+        color: c.chrome,
+        borderRadius: isDialog
+            ? BorderRadius.circular(20)
+            : const BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                '${market.symbol} Guardrails',
+                style: Theme.of(ctx).textTheme.headlineMedium,
+              ),
+              IconButton(
+                tooltip: 'Close',
+                onPressed: () => Navigator.of(ctx).pop(),
+                icon: Icon(Icons.close, color: c.textSecondary),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'Every market passes CoinGecko onchain liquidity checks and settles via final-window TWAP to block last-second manipulation.',
+            style: Theme.of(ctx).textTheme.bodyMedium,
+          ),
+          const SizedBox(height: 16),
+          _GuardrailRow(
+            label: 'Eligibility Tier',
+            value: verified ? 'Verified (Deep Pool)' : 'Watch (Elevated Volatility)',
+            highlight: verified,
+          ),
+          _GuardrailRow(
+            label: 'Pool Liquidity',
+            value: formatCompactUsd(market.liquidityUsd),
+          ),
+          _GuardrailRow(
+            label: '24h Volume',
+            value: formatCompactUsd(market.volume24hUsd),
+          ),
+          _GuardrailRow(
+            label: 'Primary Solana DEX',
+            value: market.dexName,
+          ),
+          _GuardrailRow(
+            label: 'Settlement Method',
+            value: 'Final ${market.timeframe.twapWindowSeconds}s CoinGecko TWAP',
+          ),
+          const SizedBox(height: 16),
+          SizedBox(
+            width: double.infinity,
+            height: 46,
+            child: FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: c.downFill,
+                foregroundColor: c.onDownFill,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('Done'),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  final isDesktop = MediaQuery.sizeOf(context).width >= 680;
+  if (isDesktop) {
+    showDialog<void>(
+      context: context,
+      barrierColor: Colors.black.withValues(alpha: 0.72),
+      builder: (ctx) => Dialog(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+        child: buildBody(ctx, isDialog: true),
+      ),
+    );
+    return;
+  }
+
   withMobileSheetChrome<void>(
     context,
     () => showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      builder: (ctx) {
-      final c = ctx.tp;
-      final verified = market.tier == LiquidityTier.verified;
-      return SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    '${market.symbol} Guardrails',
-                    style: Theme.of(ctx).textTheme.headlineMedium,
-                  ),
-                  IconButton(
-                    tooltip: 'Close',
-                    onPressed: () => Navigator.of(ctx).pop(),
-                    icon: Icon(Icons.close, color: c.textSecondary),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Text(
-                'Every market must pass CoinGecko onchain liquidity checks and settles via final-window TWAP to block last-second price manipulation.',
-                style: Theme.of(ctx).textTheme.bodyMedium,
-              ),
-              const SizedBox(height: 16),
-              _GuardrailRow(
-                label: 'Eligibility Tier',
-                value: verified ? 'Verified (Deep Pool)' : 'Watch (Elevated Volatility)',
-                highlight: verified,
-              ),
-              _GuardrailRow(
-                label: 'Pool Liquidity',
-                value: formatCompactUsd(market.liquidityUsd),
-              ),
-              _GuardrailRow(
-                label: '24h Volume',
-                value: formatCompactUsd(market.volume24hUsd),
-              ),
-              _GuardrailRow(
-                label: 'Primary Solana DEX',
-                value: market.dexName,
-              ),
-              _GuardrailRow(
-                label: 'Settlement Method',
-                value: 'Final ${market.timeframe.twapWindowSeconds}s CoinGecko TWAP',
-              ),
-              const _GuardrailRow(
-                label: 'Platform Fee',
-                value: '2.0% on settled pool',
-              ),
-              const SizedBox(height: 16),
-              SizedBox(
-                width: double.infinity,
-                height: 48,
-                child: FilledButton(
-                  style: FilledButton.styleFrom(
-                    backgroundColor: c.downFill,
-                    foregroundColor: c.onDownFill,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                  ),
-                  onPressed: () => Navigator.of(ctx).pop(),
-                  child: const Text('Done'),
-                ),
-              ),
-            ],
-          ),
-        ),
-      );
-    },
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => SafeArea(top: false, child: buildBody(ctx, isDialog: false)),
     ),
   );
 }

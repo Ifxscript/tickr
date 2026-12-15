@@ -23,3 +23,6 @@ frontend/.flutter-plugins-dependencies
 .DS_Store
 .idea/
 *.iml
+
+# Demo video build artifacts
+brag-output/

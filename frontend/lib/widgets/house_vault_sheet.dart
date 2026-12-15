@@ -121,8 +121,19 @@ class _HouseVaultSheetState extends State<_HouseVaultSheet> {
     final sharePrice = (_stats?['solPerShare'] as num?)?.toDouble() ?? 1.0;
     final lpCount = (_stats?['lpCount'] as num?)?.toInt() ?? 0;
     final userShares = (_stats?['userShares'] as num?)?.toDouble() ?? 0.0;
+    final userDeposited = (_stats?['userDepositedSol'] as num?)?.toDouble() ?? 0.0;
     final userVal = (_stats?['userValueSol'] as num?)?.toDouble() ?? 0.0;
     final userPnl = (_stats?['userPnlSol'] as num?)?.toDouble() ?? 0.0;
+    final userPnlPct = (_stats?['userPnlPct'] as num?)?.toDouble() ??
+        (userDeposited > 0.0001 ? (userPnl / userDeposited) * 100.0 : 0.0);
+    final userPoolSharePct = (_stats?['userPoolSharePct'] as num?)?.toDouble() ?? 0.0;
+    final hasPosition = userShares > 0.0001 || userDeposited > 0.0001;
+    final pnlColor = userPnl > 0.00005
+        ? c.signalGreen
+        : (userPnl < -0.00005 ? c.signalRed : c.textSecondary);
+    final pnlBg = userPnl > 0.00005
+        ? c.signalGreenTint
+        : (userPnl < -0.00005 ? c.signalRedTint : c.subtle);
     final cooldown = (_stats?['cooldownSecondsRemaining'] as num?)?.toInt() ?? 0;
     final vaultAddr = (_stats?['vaultAddress'] as String?) ?? '';
     final shortVault = vaultAddr.length >= 10
@@ -260,7 +271,7 @@ class _HouseVaultSheetState extends State<_HouseVaultSheet> {
                   ),
                   const SizedBox(height: 14),
 
-                  // Hairline 3-column metrics strip
+                  // Hairline 3-column Vault overview strip
                   Container(
                     padding: const EdgeInsets.symmetric(vertical: 10),
                     decoration: BoxDecoration(
@@ -274,35 +285,137 @@ class _HouseVaultSheetState extends State<_HouseVaultSheet> {
                         _vDiv(c),
                         _metric(c, 'ACTIVE LPS', '$lpCount'),
                         _vDiv(c),
-                        _metric(c, 'YOUR tLP', userShares.toStringAsFixed(2), green: userShares > 0),
+                        _metric(
+                          c,
+                          'YOUR SHARE',
+                          hasPosition ? '${userPoolSharePct.toStringAsFixed(1)}%' : '0.0%',
+                          green: hasPosition,
+                        ),
                       ],
                     ),
                   ),
+                  const SizedBox(height: 12),
 
-                  if (userShares > 0.0001) ...[
-                    const SizedBox(height: 10),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  // Dedicated Your Vault Performance Card (Invested / Value / Profit or Loss)
+                  Container(
+                    padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+                    decoration: BoxDecoration(
+                      color: widget.isDialog ? c.subtle : c.card,
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Text(
-                          'Your LP Value: ${userVal.toStringAsFixed(3)} SOL',
-                          style: TailPulseTheme.mono(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
-                            color: c.textPrimary,
-                          ),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(
+                              'YOUR VAULT POSITION',
+                              style: TailPulseTheme.mono(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w700,
+                                color: c.textTertiary,
+                                letterSpacing: 0.6,
+                              ),
+                            ),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                              decoration: BoxDecoration(
+                                color: pnlBg,
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                              child: Text(
+                                !hasPosition
+                                    ? 'NOT INVESTED'
+                                    : (userPnl > 0.00005
+                                        ? 'PROFIT ${userPnlPct >= 0 ? '+' : ''}${userPnlPct.toStringAsFixed(1)}%'
+                                        : (userPnl < -0.00005
+                                            ? 'LOSS ${userPnlPct.toStringAsFixed(1)}%'
+                                            : 'EVEN 0.0%')),
+                                style: TailPulseTheme.mono(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w800,
+                                  color: pnlColor,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
-                        Text(
-                          '${userPnl >= 0 ? '+' : ''}${userPnl.toStringAsFixed(3)} SOL P&L',
-                          style: TailPulseTheme.mono(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
-                            color: userPnl >= 0 ? c.signalGreen : c.textSecondary,
-                          ),
+                        const SizedBox(height: 10),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'INVESTED',
+                                    style: TailPulseTheme.mono(fontSize: 9.5, color: c.textTertiary),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    '${userDeposited.toStringAsFixed(3)} SOL',
+                                    style: TailPulseTheme.mono(
+                                      fontSize: 13.5,
+                                      fontWeight: FontWeight.w800,
+                                      color: c.textPrimary,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.center,
+                                children: [
+                                  Text(
+                                    'CURRENT VALUE',
+                                    style: TailPulseTheme.mono(fontSize: 9.5, color: c.textTertiary),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    '${userVal.toStringAsFixed(3)} SOL',
+                                    style: TailPulseTheme.mono(
+                                      fontSize: 13.5,
+                                      fontWeight: FontWeight.w800,
+                                      color: c.textPrimary,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.end,
+                                children: [
+                                  Text(
+                                    userPnl < -0.00005 ? 'LOSS' : 'PROFIT / P&L',
+                                    style: TailPulseTheme.mono(fontSize: 9.5, color: c.textTertiary),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    '${userPnl >= 0 ? '+' : ''}${userPnl.toStringAsFixed(3)} SOL',
+                                    style: TailPulseTheme.mono(
+                                      fontSize: 13.5,
+                                      fontWeight: FontWeight.w900,
+                                      color: pnlColor,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
                         ),
+                        if (hasPosition) ...[
+                          const SizedBox(height: 6),
+                          Text(
+                            'Holding ${userShares.toStringAsFixed(3)} tLP shares · Auto-compounds as rounds settle',
+                            style: TailPulseTheme.mono(fontSize: 10.5, color: c.textTertiary),
+                          ),
+                        ],
                       ],
                     ),
-                  ],
+                  ),
                   const SizedBox(height: 14),
 
                   // Deposit | Withdraw capsule toggle

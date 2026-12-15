@@ -822,6 +822,13 @@ class _ComboScreenState extends State<ComboScreen> {
                 ),
               ],
             ),
+            if (widget.store.comboSlipHasCorrelatedLegs) ...[
+              const SizedBox(height: 2),
+              Text(
+                'Same-coin legs are linked, so their odds are reduced.',
+                style: TextStyle(fontSize: 11.5, color: c.textTertiary),
+              ),
+            ],
             const SizedBox(height: 4),
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,

@@ -648,9 +648,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               if (index < closedCombos.length) {
                                 final combo = closedCombos[index];
                                 final won = combo.status == 'WON';
-                                final net = won
-                                    ? (combo.potentialPayoutSol - combo.stakeSol)
-                                    : -combo.stakeSol;
+                                final accent = won ? c.signalGreen : c.signalRed;
+                                final accentBg = won ? c.signalGreenTint : c.signalRedTint;
                                 final legSummary = combo.legs
                                     .map((l) => '${l.symbol} ${l.status == 'WON' ? '✓' : (l.status == 'LOST' ? '✕' : '·')}')
                                     .join('  ');
@@ -663,7 +662,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                           crossAxisAlignment: CrossAxisAlignment.start,
                                           children: [
                                             Text(
-                                              '${combo.legs.length}-Leg Combo · ${combo.totalOdds.toStringAsFixed(2)}x · ${combo.status}',
+                                              '${combo.legs.length}-Leg Combo · ${combo.totalOdds.toStringAsFixed(2)}x',
                                               style: TextStyle(
                                                 fontSize: 14,
                                                 fontWeight: FontWeight.w700,
@@ -683,21 +682,45 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                         ),
                                       ),
                                       const SizedBox(width: 10),
-                                      Text(
-                                        '${net >= 0 ? "+" : ""}${net.toStringAsFixed(2)} SOL',
-                                        style: TailPulseTheme.mono(
-                                          fontSize: 13.5,
-                                          fontWeight: FontWeight.w700,
-                                          color: won ? c.signalGreen : c.textSecondary,
-                                        ),
+                                      Column(
+                                        crossAxisAlignment: CrossAxisAlignment.end,
+                                        children: [
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                            decoration: BoxDecoration(
+                                              color: accentBg,
+                                              borderRadius: BorderRadius.circular(999),
+                                            ),
+                                            child: Text(
+                                              won ? 'WON' : 'LOST',
+                                              style: TailPulseTheme.mono(
+                                                fontSize: 10,
+                                                fontWeight: FontWeight.w900,
+                                                color: accent,
+                                              ),
+                                            ),
+                                          ),
+                                          const SizedBox(height: 3),
+                                          Text(
+                                            won
+                                                ? '+${combo.potentialPayoutSol.toStringAsFixed(3)} SOL'
+                                                : '-${combo.stakeSol.toStringAsFixed(2)} SOL',
+                                            style: TailPulseTheme.mono(
+                                              fontSize: 13.5,
+                                              fontWeight: FontWeight.w800,
+                                              color: accent,
+                                            ),
+                                          ),
+                                        ],
                                       ),
                                     ],
                                   ),
                                 );
                               }
                               final b = settledSingles[index - closedCombos.length];
-                              final net = b.netDeltaSol;
                               final isUp = b.direction == PredictionDirection.up;
+                              final accent = b.won ? c.signalGreen : c.signalRed;
+                              final accentBg = b.won ? c.signalGreenTint : c.signalRedTint;
                               return Padding(
                                 padding: const EdgeInsets.symmetric(vertical: 11),
                                 child: Row(
@@ -707,7 +730,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                         crossAxisAlignment: CrossAxisAlignment.start,
                                         children: [
                                           Text(
-                                            '${b.symbol} #${b.roundId} · ${b.timeframeLabel}',
+                                            '${b.symbol} · ${b.timeframeLabel}',
                                             style: TextStyle(
                                               fontSize: 14,
                                               fontWeight: FontWeight.w700,
@@ -715,7 +738,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                             ),
                                           ),
                                           Text(
-                                            '${isUp ? "▲ UP" : "▼ DOWN"} · ${b.lockedOdds.toStringAsFixed(2)}x · Stake ${b.stakeSol.toStringAsFixed(2)} SOL',
+                                            '${isUp ? "▲ UP" : "▼ DOWN"} ${b.lockedOdds.toStringAsFixed(2)}x · Stake ${b.stakeSol.toStringAsFixed(2)} SOL',
                                             style: TailPulseTheme.mono(
                                               fontSize: 11.5,
                                               color: c.textTertiary,
@@ -724,13 +747,36 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                         ],
                                       ),
                                     ),
-                                    Text(
-                                      '${net >= 0 ? "+" : ""}${net.toStringAsFixed(2)} SOL',
-                                      style: TailPulseTheme.mono(
-                                        fontSize: 13.5,
-                                        fontWeight: FontWeight.w700,
-                                        color: b.won ? c.signalGreen : c.textSecondary,
-                                      ),
+                                    Column(
+                                      crossAxisAlignment: CrossAxisAlignment.end,
+                                      children: [
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                          decoration: BoxDecoration(
+                                            color: accentBg,
+                                            borderRadius: BorderRadius.circular(999),
+                                          ),
+                                          child: Text(
+                                            b.won ? 'WON' : 'LOST',
+                                            style: TailPulseTheme.mono(
+                                              fontSize: 10,
+                                              fontWeight: FontWeight.w900,
+                                              color: accent,
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(height: 3),
+                                        Text(
+                                          b.won
+                                              ? '+${b.payoutSol.toStringAsFixed(3)} SOL'
+                                              : '-${b.stakeSol.toStringAsFixed(2)} SOL',
+                                          style: TailPulseTheme.mono(
+                                            fontSize: 13.5,
+                                            fontWeight: FontWeight.w800,
+                                            color: accent,
+                                          ),
+                                        ),
+                                      ],
                                     ),
                                   ],
                                 ),

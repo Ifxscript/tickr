@@ -160,7 +160,7 @@ public class MarketEngineService {
             m.currentPriceUsd = e.currentPriceUsd;
             m.targetPriceUsd = e.targetPriceUsd;
             // Pools are always 100% real onchain stakes (recomputed from active bets below).
-            m.upPoolSol = 0.0;
+            m.upPoolSol = 0.0; m.upPayoutSol = 0.0; m.downPayoutSol = 0.0;
             m.downPoolSol = 0.0;
             OddsEngine.OddsPair op = OddsEngine.computeOdds(m);
             m.sideAOdds = op.sideAOdds();
@@ -242,8 +242,13 @@ public class MarketEngineService {
             activeBets.add(ab);
             MarketState m = markets.get(ab.marketId());
             if (m != null) {
-                if (ab.direction() == Direction.UP) m.upPoolSol += ab.stakeSol();
-                else m.downPoolSol += ab.stakeSol();
+                if (ab.direction() == Direction.UP) {
+                    m.upPoolSol += ab.stakeSol();
+                    m.upPayoutSol += ab.stakeSol() * ab.lockedOdds();
+                } else {
+                    m.downPoolSol += ab.stakeSol();
+                    m.downPayoutSol += ab.stakeSol() * ab.lockedOdds();
+                }
             }
         }
         for (SettledRoundEntity s : settledRepo.findTop50ByOrderBySettledAtEpochMsDesc()) {
@@ -335,9 +340,26 @@ public class MarketEngineService {
                 if (snap.volume24hUsd() > 0) m.volume24hUsd = snap.volume24hUsd();
                 if (snap.volume1hUsd() > 0) {
                     m.volume1hUsd = snap.volume1hUsd();
-                    if (m.kind == MarketKind.VOLUME && m.volumeTargetUsd <= 0) {
-                        m.volumeTargetUsd = computeSmartVolumeTarget(snap.volume1hUsd());
-                        m.title = m.symbol + " 1h Vol > " + formatCompactUsd(m.volumeTargetUsd) + "?";
+                    if (m.kind == MarketKind.VOLUME) {
+                        double pace = Math.max(snap.volume1hUsd(), snap.volume24hUsd() / 24.0);
+                        boolean stale = m.volumeTargetUsd <= 0
+                                || (m.totalPoolSol() <= 0
+                                        && (m.volumeTargetUsd < snap.volume1hUsd() * 1.04
+                                                || m.volumeTargetUsd > Math.max(pace, 4_000.0) * 2.2));
+                        if (stale) {
+                            m.volumeTargetUsd = computeSmartVolumeTarget(Math.max(snap.volume1hUsd(), pace * 0.85));
+                            m.title = m.symbol + " 1h Vol > " + formatCompactUsd(m.volumeTargetUsd) + "?";
+                        }
+                    }
+                }
+                if (m.kind == MarketKind.TARGET && snap.priceUsd() > 0 && m.totalPoolSol() <= 0) {
+                    boolean staleTarget = m.targetPriceUsd <= 0
+                            || m.targetPriceUsd < snap.priceUsd() * 1.005
+                            || m.targetPriceUsd > snap.priceUsd() * 1.12;
+                    if (staleTarget) {
+                        double target = computeSmartTarget(snap.priceUsd());
+                        m.targetPriceUsd = target;
+                        m.title = "Will " + m.symbol + " hit " + formatPriceShort(target) + " in " + m.timeframeLabel + "?";
                     }
                 }
                 if (snap.trendingRank() > 0) m.trendingRank = snap.trendingRank();
@@ -486,12 +508,22 @@ public class MarketEngineService {
                     m.startPriceUsd = t.priceUsd();
                     m.currentPriceUsd = t.priceUsd();
                     m.secondsRemaining = rem;
-                    m.upPoolSol = 0.0;
+                    m.upPoolSol = 0.0; m.upPayoutSol = 0.0; m.downPayoutSol = 0.0;
                     m.downPoolSol = 0.0;
                     m.liveCoinGeckoBacked = true;
                     m.priceHistory.add(new PriceSample(nowMs - 60_000L, t.priceUsd() * 0.996, false));
                     m.priceHistory.add(new PriceSample(nowMs, t.priceUsd(), false));
                     markets.put(id, m);
+                    if (t.marketCapUsd() > 0) {
+                        if (rank == 10) {
+                            OddsEngine.top10CutoffMcapUsd = t.marketCapUsd();
+                            OddsEngine.top10CutoffChange24hPct = t.change24hPct();
+                        }
+                        if (rank == 11) {
+                            OddsEngine.top11CutoffMcapUsd = t.marketCapUsd();
+                            OddsEngine.top11CutoffChange24hPct = t.change24hPct();
+                        }
+                    }
                 } else {
                     MarketState existing = markets.get(id);
                     existing.trendingRank = rank;
@@ -500,8 +532,14 @@ public class MarketEngineService {
                     existing.liquidityUsd = t.liquidityUsd();
                     if (t.marketCapUsd() > 0) {
                         existing.marketCapUsd = t.marketCapUsd();
-                        if (rank == 10) OddsEngine.top10CutoffMcapUsd = t.marketCapUsd();
-                        if (rank == 11) OddsEngine.top11CutoffMcapUsd = t.marketCapUsd();
+                        if (rank == 10) {
+                            OddsEngine.top10CutoffMcapUsd = t.marketCapUsd();
+                            OddsEngine.top10CutoffChange24hPct = t.change24hPct();
+                        }
+                        if (rank == 11) {
+                            OddsEngine.top11CutoffMcapUsd = t.marketCapUsd();
+                            OddsEngine.top11CutoffChange24hPct = t.change24hPct();
+                        }
                     }
                     if (t.totalSupply() > 0) existing.totalSupply = t.totalSupply();
                     if (t.circulatingSupply() > 0) existing.circulatingSupply = t.circulatingSupply();
@@ -736,7 +774,7 @@ public class MarketEngineService {
         m.targetPriceUsd = targetPrice;
         m.secondsRemaining = remaining;
         // 100% real onchain pools: start at 0 SOL until real users or Devnet MM bots stake.
-        m.upPoolSol = 0.0;
+        m.upPoolSol = 0.0; m.upPayoutSol = 0.0; m.downPayoutSol = 0.0;
         m.downPoolSol = 0.0;
         m.liveCoinGeckoBacked = true;
         for (int i = 14; i >= 0; i--) {
@@ -748,21 +786,28 @@ public class MarketEngineService {
     }
 
     private double computeSmartTarget(double price) {
-        double raw = price * 1.04;
-        if (raw >= 10) return Math.ceil(raw);
-        if (raw >= 1) return Math.ceil(raw * 20.0) / 20.0;
-        if (raw >= 0.01) return Math.ceil(raw * 1000.0) / 1000.0;
+        if (price <= 0) return 0;
+        // Tight, sportsbook-calibrated 1h breakout lines: ~1.8% for large-caps, ~3.2% for memecoins
+        if (price >= 10) {
+            double raw = price * 1.018;
+            return Math.ceil(raw * 4.0) / 4.0;
+        }
+        double raw = price * 1.032;
+        if (raw >= 1) return Math.ceil(raw * 50.0) / 50.0;
+        if (raw >= 0.01) return Math.ceil(raw * 2000.0) / 2000.0;
         return raw;
     }
 
     private double computeSmartVolumeTarget(double vol1h) {
-        double raw = Math.max(vol1h * 1.25, 50_000);
-        if (raw >= 1_000_000) return Math.ceil(raw / 500_000.0) * 500_000.0;
-        return Math.ceil(raw / 50_000.0) * 50_000.0;
+        double raw = Math.max(vol1h * 1.25, 5_000);
+        if (raw >= 1_000_000) return Math.ceil(raw / 250_000.0) * 250_000.0;
+        if (raw >= 250_000) return Math.ceil(raw / 50_000.0) * 50_000.0;
+        if (raw >= 50_000) return Math.ceil(raw / 10_000.0) * 10_000.0;
+        return Math.ceil(raw / 5_000.0) * 5_000.0;
     }
 
     private String formatPriceShort(double p) {
-        if (p >= 10) return String.format("$%.0f", p);
+        if (p >= 10) return (p % 1 == 0) ? String.format("$%.0f", p) : String.format("$%.2f", p);
         if (p >= 1) return String.format("$%.2f", p);
         if (p >= 0.01) return String.format("$%.4f", p);
         return String.format("$%.6f", p);
@@ -924,11 +969,19 @@ public class MarketEngineService {
         }
         settledRepo.save(toSettledRoundEntity(settled));
 
-        // Roll into next round immediately with 0.00 SOL real pools.
+        // Roll into next round immediately with 0.00 SOL real pools and recalibrated sportsbook lines.
         m.roundId += 1;
         m.startPriceUsd = m.currentPriceUsd;
+        if (m.kind == MarketKind.TARGET && m.currentPriceUsd > 0) {
+            m.targetPriceUsd = computeSmartTarget(m.currentPriceUsd);
+            m.title = "Will " + m.symbol + " hit " + formatPriceShort(m.targetPriceUsd) + " in " + m.timeframeLabel + "?";
+        } else if (m.kind == MarketKind.VOLUME) {
+            double pace = Math.max(m.volume1hUsd, m.volume24hUsd / 24.0);
+            m.volumeTargetUsd = computeSmartVolumeTarget(pace);
+            m.title = m.symbol + " 1h Vol > " + formatCompactUsd(m.volumeTargetUsd) + "?";
+        }
         m.secondsRemaining = m.durationSeconds;
-        m.upPoolSol = 0.0;
+        m.upPoolSol = 0.0; m.upPayoutSol = 0.0; m.downPayoutSol = 0.0;
         m.downPoolSol = 0.0;
         m.priceHistory.clear();
         m.priceHistory.add(new PriceSample(nowMs, m.currentPriceUsd, false));
@@ -1181,8 +1234,13 @@ public class MarketEngineService {
                 user.joinedAt()
         ));
 
-        if (direction == Direction.UP) market.upPoolSol += stakeSol;
-        else market.downPoolSol += stakeSol;
+        if (direction == Direction.UP) {
+            market.upPoolSol += stakeSol;
+            market.upPayoutSol += stakeSol * lockedOdds;
+        } else {
+            market.downPoolSol += stakeSol;
+            market.downPayoutSol += stakeSol * lockedOdds;
+        }
 
         String txSig;
         boolean confirmedOnchain;
@@ -1251,9 +1309,11 @@ public class MarketEngineService {
                 throw new IllegalArgumentException("Position is locked in the final TWAP settlement window.");
             }
             if (target.direction() == Direction.UP) {
-                market.upPoolSol = Math.max(1.0, market.upPoolSol - target.stakeSol());
+                market.upPoolSol = Math.max(0.0, market.upPoolSol - target.stakeSol());
+                market.upPayoutSol = Math.max(0.0, market.upPayoutSol - target.stakeSol() * target.lockedOdds());
             } else {
-                market.downPoolSol = Math.max(1.0, market.downPoolSol - target.stakeSol());
+                market.downPoolSol = Math.max(0.0, market.downPoolSol - target.stakeSol());
+                market.downPayoutSol = Math.max(0.0, market.downPayoutSol - target.stakeSol() * target.lockedOdds());
             }
         }
 
@@ -1381,7 +1441,10 @@ public class MarketEngineService {
             ));
         }
 
-        double totalOdds = Math.round(Math.min(50.0, combinedOdds) * 100.0) / 100.0;
+        // Sportsbook combo pricing: compounded leg margins + same-coin correlation haircut.
+        double totalOdds = OddsEngine.priceCombo(legs.stream()
+                .map(l -> new OddsEngine.ComboPriceLeg(l.symbol(), l.lockedOdds()))
+                .toList());
         double potentialPayout = Math.round(stakeSol * totalOdds * 10000.0) / 10000.0;
 
         // House Vault real onchain solvency guardrail.
@@ -1470,12 +1533,32 @@ public class MarketEngineService {
 
     private static final long LP_COOLDOWN_MS = 60_000L; // 60s Devnet demo cooldown (24h Mainnet)
 
+    private static final String PROTOCOL_GENESIS_LP = "PROTOCOL_GENESIS";
+
+    /** Ensures pre-existing House Vault SOL is backed by protocol genesis shares so LP P&L is exact. */
+    private void ensureProtocolGenesisShares(double tvlSol) {
+        if (tvlSol <= 0.0) return;
+        if (lpRepo.findById(PROTOCOL_GENESIS_LP).isEmpty()) {
+            List<LpPositionEntity> all = lpRepo.findAll();
+            double existingUserDeposited = all.stream().mapToDouble(p -> p.depositedSol).sum();
+            double genesisSol = Math.max(0.0, tvlSol - existingUserDeposited);
+            if (genesisSol > 0.001) {
+                LpPositionEntity gen = new LpPositionEntity();
+                gen.walletAddress = PROTOCOL_GENESIS_LP;
+                gen.shares = Math.round(genesisSol * 10000.0) / 10000.0;
+                gen.depositedSol = gen.shares;
+                gen.lastDepositEpochMs = 0L;
+                lpRepo.save(gen);
+            }
+        }
+    }
+
     public Map<String, Object> getVaultStats(String walletAddress) {
         String vaultAddr = privy.getOrCreateVaultAddress();
         double tvlSol = Math.max(0.0, solana.getOnchainBalanceSol(vaultAddr));
+        ensureProtocolGenesisShares(tvlSol);
         List<LpPositionEntity> allLps = lpRepo.findAll();
         double totalShares = allLps.stream().mapToDouble(p -> p.shares).sum();
-        // Treat existing vault seed balance as protocol genesis shares if no LPs yet.
         double effectiveTotalShares = totalShares > 0 ? totalShares : Math.max(tvlSol, 1.0);
         double solPerShare = tvlSol > 0 ? (tvlSol / effectiveTotalShares) : 1.0;
 
@@ -1494,8 +1577,16 @@ public class MarketEngineService {
             }
         }
         double userValueSol = userShares * solPerShare;
-        double userPnlSol = userValueSol - userDeposited;
-        long activeLpCount = allLps.stream().filter(p -> p.shares > 0.0001).count();
+        double userPnlSol = userShares > 0.0001 ? (userValueSol - userDeposited) : 0.0;
+        double userPnlPct = (userDeposited > 0.0001 && userShares > 0.0001)
+                ? (userPnlSol / userDeposited) * 100.0
+                : 0.0;
+        double userPoolSharePct = (effectiveTotalShares > 0 && userShares > 0.0001)
+                ? (userShares / effectiveTotalShares) * 100.0
+                : 0.0;
+        long activeLpCount = allLps.stream()
+                .filter(p -> !PROTOCOL_GENESIS_LP.equals(p.walletAddress) && p.shares > 0.0001)
+                .count();
 
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("vaultAddress", vaultAddr);
@@ -1509,6 +1600,8 @@ public class MarketEngineService {
         out.put("userValueSol", Math.round(userValueSol * 10000.0) / 10000.0);
         out.put("userDepositedSol", Math.round(userDeposited * 10000.0) / 10000.0);
         out.put("userPnlSol", Math.round(userPnlSol * 10000.0) / 10000.0);
+        out.put("userPnlPct", Math.round(userPnlPct * 100.0) / 100.0);
+        out.put("userPoolSharePct", Math.round(userPoolSharePct * 100.0) / 100.0);
         out.put("cooldownSecondsRemaining", cooldownRemSec);
         return out;
     }
@@ -1531,11 +1624,10 @@ public class MarketEngineService {
 
         String vaultAddr = privy.getOrCreateVaultAddress();
         double tvlBefore = Math.max(0.0, solana.getOnchainBalanceSol(vaultAddr));
+        ensureProtocolGenesisShares(tvlBefore);
         List<LpPositionEntity> allLps = lpRepo.findAll();
         double existingShares = allLps.stream().mapToDouble(p -> p.shares).sum();
-        // If this is the first community LP, seed protocol genesis shares for pre-existing vault SOL
-        // so share price stays 1.000 SOL/tLP without diluting or inflating the first LP.
-        double effectiveTotalShares = existingShares > 0 ? existingShares : tvlBefore;
+        double effectiveTotalShares = existingShares > 0 ? existingShares : Math.max(tvlBefore, 1.0);
         double solPerShare = (effectiveTotalShares > 0 && tvlBefore > 0)
                 ? (tvlBefore / effectiveTotalShares)
                 : 1.0;
@@ -1632,8 +1724,9 @@ public class MarketEngineService {
 
         String vaultAddr = privy.getOrCreateVaultAddress();
         double tvlSol = Math.max(0.0, solana.getOnchainBalanceSol(vaultAddr));
+        ensureProtocolGenesisShares(tvlSol);
         double totalShares = lpRepo.findAll().stream().mapToDouble(p -> p.shares).sum();
-        double effectiveTotalShares = Math.max(totalShares, tvlSol);
+        double effectiveTotalShares = totalShares > 0 ? totalShares : Math.max(tvlSol, 1.0);
         double solPerShare = (effectiveTotalShares > 0 && tvlSol > 0) ? (tvlSol / effectiveTotalShares) : 1.0;
 
         double burnShares = Math.round((pos.shares * frac) * 10000.0) / 10000.0;
@@ -2321,7 +2414,7 @@ public class MarketEngineService {
         m.currentPriceUsd = price;
         m.targetPriceUsd = targetPrice;
         m.secondsRemaining = remaining;
-        m.upPoolSol = 0.0;
+        m.upPoolSol = 0.0; m.upPayoutSol = 0.0; m.downPayoutSol = 0.0;
         m.downPoolSol = 0.0;
         for (int i = 20; i >= 0; i--) {
             m.priceHistory.add(new PriceSample(nowMs - (i * 1000L), price, false));

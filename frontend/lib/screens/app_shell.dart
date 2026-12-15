@@ -7,6 +7,7 @@ import '../theme/tailpulse_theme.dart';
 import '../widgets/combo_slip_sheet.dart';
 import '../widgets/house_vault_sheet.dart';
 import '../widgets/onboarding_sheets.dart';
+import '../widgets/settlement_proof_sheet.dart';
 import '../widgets/shared_components.dart';
 import 'arena_screen.dart';
 import 'bets_history_screen.dart';
@@ -33,6 +34,7 @@ class _AppShellState extends State<AppShell> {
   String? _activeMarketId;
   LeaderboardEntry? _activeTrader;
   bool _showMobileNav = true;
+  bool _resultModalOpen = false;
 
   static const _categories = [
     'All',
@@ -50,6 +52,49 @@ class _AppShellState extends State<AppShell> {
   void initState() {
     super.initState();
     _restoreRouteFromHash();
+    widget.store.addListener(_checkGlobalSettlementModals);
+  }
+
+  @override
+  void dispose() {
+    widget.store.removeListener(_checkGlobalSettlementModals);
+    super.dispose();
+  }
+
+  void _checkGlobalSettlementModals() {
+    if (_resultModalOpen || !mounted) return;
+    final settledSingle = widget.store.pendingSingleResultModal;
+    if (settledSingle != null) {
+      _resultModalOpen = true;
+      widget.store.clearPendingSingleResultModal();
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        if (!mounted) {
+          _resultModalOpen = false;
+          return;
+        }
+        await showSingleResultModal(
+          context,
+          bet: settledSingle,
+          onPlayAgain: () => _openMarketArena(settledSingle.marketId),
+        );
+        _resultModalOpen = false;
+      });
+      return;
+    }
+
+    final settledCombo = widget.store.pendingComboResultModal;
+    if (settledCombo != null) {
+      _resultModalOpen = true;
+      widget.store.clearPendingComboResultModal();
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        if (!mounted) {
+          _resultModalOpen = false;
+          return;
+        }
+        await showComboResultModal(context, combo: settledCombo);
+        _resultModalOpen = false;
+      });
+    }
   }
 
   void _restoreRouteFromHash() {

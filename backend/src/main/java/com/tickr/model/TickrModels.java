@@ -60,6 +60,9 @@ public class TickrModels {
         public int secondsRemaining;
         public double upPoolSol;
         public double downPoolSol;
+        /** Total locked payouts (stake x odds) per side, used by the odds engine for exposure. */
+        public double upPayoutSol;
+        public double downPayoutSol;
         public double sideAOdds = 1.91;
         public double sideBOdds = 1.91;
         public boolean liveCoinGeckoBacked;
