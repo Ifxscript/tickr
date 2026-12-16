@@ -9,7 +9,7 @@ public class MarketCommentEntity {
     @Column(length = 64)
     public String id;
 
-    @Column(nullable = false, length = 64)
+    @Column(nullable = false, length = 128)
     public String marketId;
 
     @Column(nullable = false, length = 64)

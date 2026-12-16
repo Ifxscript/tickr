@@ -270,15 +270,17 @@ public class MarketEngineService {
                     .computeIfAbsent(c.walletAddress, k -> new CopyOnWriteArrayList<>())
                     .add(toCopySub(c));
         }
-        for (MarketState m : markets.values()) {
-            List<MarketComment> loaded = commentRepo
-                    .findByMarketIdOrderByCreatedAtEpochMsDesc(m.id)
-                    .stream()
-                    .map(this::toMarketComment)
-                    .toList();
-            if (!loaded.isEmpty()) {
-                commentsByMarket.put(m.id, new CopyOnWriteArrayList<>(loaded));
-            }
+        // Load ALL persisted comments across both seed and dynamically-discovered markets.
+        Map<String, List<MarketComment>> groupedComments = new HashMap<>();
+        for (MarketCommentEntity ce : commentRepo.findAll()) {
+            if (ce.id != null && ce.id.startsWith("c-seed-")) continue;
+            groupedComments
+                    .computeIfAbsent(ce.marketId, k -> new ArrayList<>())
+                    .add(toMarketComment(ce));
+        }
+        for (Map.Entry<String, List<MarketComment>> entry : groupedComments.entrySet()) {
+            entry.getValue().sort((a, b) -> Long.compare(b.createdAtMs(), a.createdAtMs()));
+            commentsByMarket.put(entry.getKey(), new CopyOnWriteArrayList<>(entry.getValue()));
         }
     }
 
@@ -2404,13 +2406,42 @@ public class MarketEngineService {
     }
 
     public List<MarketComment> getComments(String marketId) {
-        return List.copyOf(commentsByMarket.getOrDefault(marketId, List.of()));
+        if (marketId == null || marketId.isBlank()) return List.of();
+        List<MarketComment> cached = commentsByMarket.get(marketId);
+        if (cached != null) {
+            return List.copyOf(cached);
+        }
+        List<MarketComment> loaded = commentRepo
+                .findByMarketIdOrderByCreatedAtEpochMsDesc(marketId)
+                .stream()
+                .filter(e -> e.id == null || !e.id.startsWith("c-seed-"))
+                .map(this::toMarketComment)
+                .toList();
+        if (!loaded.isEmpty()) {
+            commentsByMarket.put(marketId, new CopyOnWriteArrayList<>(loaded));
+        }
+        return loaded;
     }
 
     public MarketComment postComment(String marketId, String walletAddress, String text) {
-        UserSession user = users.get(walletAddress);
+        if (marketId == null || marketId.isBlank()) {
+            throw new IllegalArgumentException("Market ID is required.");
+        }
+        String cleaned = text == null ? "" : text.trim();
+        if (cleaned.isEmpty()) {
+            throw new IllegalArgumentException("Comment cannot be empty.");
+        }
+        if (cleaned.length() > 500) {
+            cleaned = cleaned.substring(0, 500);
+        }
+
+        UserSession user = walletAddress != null ? users.get(walletAddress) : null;
+        if (user == null && walletAddress != null && !walletAddress.isBlank()) {
+            user = userRepo.findById(walletAddress).map(this::toUserSession).orElse(null);
+            if (user != null) users.put(walletAddress, user);
+        }
         String author = user != null ? user.handle() : "devnet_trader";
-        ActiveBet active = activeBets.stream()
+        ActiveBet active = walletAddress == null ? null : activeBets.stream()
                 .filter(b -> b.marketId().equals(marketId) && b.walletAddress().equals(walletAddress))
                 .findFirst()
                 .orElse(null);
@@ -2419,15 +2450,41 @@ public class MarketEngineService {
                 "c-" + System.currentTimeMillis() + "-" + idSeq.getAndIncrement(),
                 marketId,
                 author,
-                text.trim(),
+                cleaned,
                 System.currentTimeMillis(),
                 active != null ? active.direction() : null,
                 active != null ? active.stakeSol() : 0.0,
                 0
         );
+        // Ensure existing persisted comments for this market are loaded before prepending.
+        if (!commentsByMarket.containsKey(marketId)) {
+            getComments(marketId);
+        }
         commentsByMarket.computeIfAbsent(marketId, k -> new CopyOnWriteArrayList<>()).add(0, comment);
-        commentRepo.save(toCommentEntity(comment));
+        commentRepo.saveAndFlush(toCommentEntity(comment));
         return comment;
+    }
+
+    public MarketComment likeComment(String marketId, String commentId, int delta) {
+        if (commentId == null || commentId.isBlank()) return null;
+        int step = delta >= 0 ? 1 : -1;
+        MarketCommentEntity entity = commentRepo.findById(commentId).orElse(null);
+        if (entity != null) {
+            entity.likes = Math.max(0, entity.likes + step);
+            commentRepo.saveAndFlush(entity);
+            MarketComment updated = toMarketComment(entity);
+            List<MarketComment> list = commentsByMarket.get(entity.marketId);
+            if (list != null) {
+                for (int i = 0; i < list.size(); i++) {
+                    if (commentId.equals(list.get(i).id())) {
+                        list.set(i, updated);
+                        break;
+                    }
+                }
+            }
+            return updated;
+        }
+        return null;
     }
 
     public Map<String, Long> getDbStats() {

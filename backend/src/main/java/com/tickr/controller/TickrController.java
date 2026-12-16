@@ -359,4 +359,20 @@ public class TickrController {
     ) {
         return engine.postComment(id, req.walletAddress(), req.text());
     }
+
+    public record LikeCommentRequest(int delta) {}
+
+    @PostMapping("/markets/{id}/comments/{commentId}/like")
+    public ResponseEntity<?> likeComment(
+            @PathVariable String id,
+            @PathVariable String commentId,
+            @RequestBody(required = false) LikeCommentRequest req
+    ) {
+        int delta = req != null ? req.delta() : 1;
+        MarketComment updated = engine.likeComment(id, commentId, delta);
+        if (updated == null) {
+            return ResponseEntity.notFound().build();
+        }
+        return ResponseEntity.ok(updated);
+    }
 }

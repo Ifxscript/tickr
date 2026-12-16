@@ -39,13 +39,34 @@ class _ArenaScreenState extends State<ArenaScreen> {
   PredictionDirection _selectedDirection = PredictionDirection.up;
   double _selectedStake = 0.1;
   bool _isClosingBet = false;
+  bool _isPostingComment = false;
   bool _modalOpen = false;
   String _relatedFilter = 'All';
   bool _holdersOnly = false;
   bool _showStickyHeader = false;
   final TextEditingController _commentController = TextEditingController();
+  final TextEditingController _stakeController = TextEditingController(text: '0.1');
 
   static const _oneTapStakes = [0.1, 0.5, 1.0];
+
+  String _formatStake(double v) {
+    if (v <= 0) return '0';
+    if (v == v.roundToDouble()) return v.toStringAsFixed(0);
+    final s = v.toStringAsFixed(4);
+    return s.replaceFirst(RegExp(r'0+$'), '').replaceFirst(RegExp(r'\.$'), '');
+  }
+
+  void _setStakeValue(double v) {
+    final clean = v < 0 ? 0.0 : v;
+    final formatted = _formatStake(clean);
+    setState(() {
+      _selectedStake = clean;
+      _stakeController.value = TextEditingValue(
+        text: formatted,
+        selection: TextSelection.collapsed(offset: formatted.length),
+      );
+    });
+  }
 
   @override
   void initState() {
@@ -65,11 +86,13 @@ class _ArenaScreenState extends State<ArenaScreen> {
   @override
   void dispose() {
     _commentController.dispose();
+    _stakeController.dispose();
     widget.store.removeListener(_checkSettlementModal);
     super.dispose();
   }
 
   Future<void> _submitComment(MemecoinMarket market) async {
+    if (_isPostingComment) return;
     final text = _commentController.text.trim();
     if (text.isEmpty) return;
 
@@ -82,13 +105,16 @@ class _ArenaScreenState extends State<ArenaScreen> {
       if (!signedIn || !mounted) return;
     }
 
-    final err = widget.store.postMarketComment(
+    setState(() => _isPostingComment = true);
+    final err = await widget.store.postMarketComment(
       marketId: market.id,
       text: text,
     );
+    if (!mounted) return;
+    setState(() => _isPostingComment = false);
     if (err == null) {
       _commentController.clear();
-    } else if (mounted) {
+    } else {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(err), behavior: SnackBarBehavior.floating),
       );
@@ -1910,58 +1936,157 @@ class _ArenaScreenState extends State<ArenaScreen> {
         ),
         const SizedBox(height: 10),
 
-        // Row 2: Select Stake Amount (0.1 / 0.5 / 1.0 SOL) — selecting does NOT immediately buy.
-        Row(
-          children: _oneTapStakes.map((stake) {
-            final selected = (_selectedStake - stake).abs() < 1e-6;
-            final estWin = market.estimatedPayout(activeDir, stake);
-            return Expanded(
-              child: Padding(
-                padding: EdgeInsets.only(right: stake == _oneTapStakes.last ? 0 : 8),
-                child: Material(
-                  color: selected ? c.signalGreenTint : c.canvas,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    side: BorderSide(
-                      color: selected ? c.signalGreen : c.border,
-                      width: selected ? 1.5 : 1,
-                    ),
+        // Row 2: Editable Custom SOL Stake + Quick-Tap Presets & Max
+        Builder(
+          builder: (_) {
+            final estWin = _selectedStake > 0
+                ? market.estimatedPayout(activeDir, _selectedStake)
+                : 0.0;
+            final maxSpendable = widget.store.isSignedIn
+                ? (((widget.store.balanceSol - 0.005).clamp(0.0, 1000000.0)) * 100)
+                        .floorToDouble() /
+                    100.0
+                : 1.0;
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Container(
+                  height: 44,
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  decoration: BoxDecoration(
+                    color: c.canvas,
+                    borderRadius: BorderRadius.circular(11),
                   ),
-                  clipBehavior: Clip.antiAlias,
-                  child: InkWell(
-                    onTap: () => setState(() => _selectedStake = stake),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            '$stake SOL',
-                            style: TailPulseTheme.mono(
-                              fontSize: 13.5,
-                              fontWeight: FontWeight.w700,
-                              color: c.textPrimary,
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            'win ${estWin.toStringAsFixed(2)}',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TailPulseTheme.mono(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w600,
-                              color: c.signalGreen,
-                            ),
-                          ),
-                        ],
+                  child: Row(
+                    children: [
+                      Text(
+                        'Stake',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: c.textTertiary,
+                        ),
                       ),
-                    ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: TextField(
+                          controller: _stakeController,
+                          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                          inputFormatters: [
+                            FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d{0,4}')),
+                          ],
+                          onChanged: (raw) {
+                            final parsed = double.tryParse(raw.trim());
+                            setState(() {
+                              _selectedStake = (parsed != null && parsed > 0) ? parsed : 0.0;
+                            });
+                          },
+                          style: TailPulseTheme.mono(
+                            fontSize: 14.5,
+                            fontWeight: FontWeight.w800,
+                            color: c.textPrimary,
+                          ),
+                          decoration: InputDecoration(
+                            isDense: true,
+                            border: InputBorder.none,
+                            hintText: '0.1',
+                            hintStyle: TailPulseTheme.mono(
+                              fontSize: 14.5,
+                              color: c.textTertiary,
+                            ),
+                            contentPadding: EdgeInsets.zero,
+                          ),
+                        ),
+                      ),
+                      Text(
+                        'SOL',
+                        style: TailPulseTheme.mono(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: c.textSecondary,
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: c.signalGreenTint,
+                          borderRadius: BorderRadius.circular(7),
+                        ),
+                        child: Text(
+                          'Win ${estWin.toStringAsFixed(2)}',
+                          style: TailPulseTheme.mono(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            color: c.signalGreen,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-              ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    ..._oneTapStakes.map((stake) {
+                      final selected = (_selectedStake - stake).abs() < 1e-6;
+                      return Expanded(
+                        child: Padding(
+                          padding: const EdgeInsets.only(right: 6),
+                          child: Material(
+                            color: selected ? c.signalGreenTint : c.canvas,
+                            borderRadius: BorderRadius.circular(9),
+                            clipBehavior: Clip.antiAlias,
+                            child: InkWell(
+                              onTap: () => _setStakeValue(stake),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(vertical: 8),
+                                child: Center(
+                                  child: Text(
+                                    '${_formatStake(stake)} SOL',
+                                    style: TailPulseTheme.mono(
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: selected ? c.signalGreen : c.textSecondary,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      );
+                    }),
+                    Expanded(
+                      child: Material(
+                        color: maxSpendable > 0 && (_selectedStake - maxSpendable).abs() < 1e-6
+                            ? c.signalGreenTint
+                            : c.canvas,
+                        borderRadius: BorderRadius.circular(9),
+                        clipBehavior: Clip.antiAlias,
+                        child: InkWell(
+                          onTap: maxSpendable > 0 ? () => _setStakeValue(maxSpendable) : null,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 8),
+                            child: Center(
+                              child: Text(
+                                'Max',
+                                style: TailPulseTheme.mono(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: maxSpendable > 0 ? c.textPrimary : c.textTertiary,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
             );
-          }).toList(),
+          },
         ),
         const SizedBox(height: 12),
 
@@ -1969,7 +2094,7 @@ class _ArenaScreenState extends State<ArenaScreen> {
         SizedBox(
           height: 46,
           child: FilledButton(
-            onPressed: bothLocked
+            onPressed: (bothLocked || _selectedStake <= 0)
                 ? null
                 : () => _reviewAndConfirmBet(market, _selectedStake),
             style: FilledButton.styleFrom(
@@ -1988,13 +2113,15 @@ class _ArenaScreenState extends State<ArenaScreen> {
             child: Text(
               bothLocked
                   ? 'Market Temporarily Locked'
-                  : 'Review & Sign · ${upSelected ? market.sideALabel : market.sideBLabel} ${_selectedStake.toStringAsFixed(1)} SOL',
+                  : (_selectedStake <= 0
+                      ? 'Enter Stake Amount'
+                      : 'Review & Sign · ${upSelected ? market.sideALabel : market.sideBLabel} ${_formatStake(_selectedStake)} SOL'),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TailPulseTheme.mono(
                 fontSize: 13.5,
                 fontWeight: FontWeight.w800,
-                color: bothLocked
+                color: (bothLocked || _selectedStake <= 0)
                     ? c.textTertiary
                     : (upSelected
                         ? c.onSignalGreen

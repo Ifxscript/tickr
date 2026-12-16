@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 import '../models/market_models.dart';
 import '../state/tailpulse_store.dart';
@@ -31,13 +32,42 @@ class _ComboScreenState extends State<ComboScreen> {
   bool _submitting = false;
   String? _error;
   String? _focusedSymbol;
+  final TextEditingController _stakeController = TextEditingController(text: '0.1');
 
   static const _stakes = [0.05, 0.1, 0.25, 0.5];
+
+  String _formatStake(double v) {
+    if (v <= 0) return '0';
+    if (v == v.roundToDouble()) return v.toStringAsFixed(0);
+    return v
+        .toStringAsFixed(4)
+        .replaceFirst(RegExp(r'0+$'), '')
+        .replaceFirst(RegExp(r'\.$'), '');
+  }
+
+  void _setStake(double v) {
+    final clean = v < 0 ? 0.0 : v;
+    final formatted = _formatStake(clean);
+    setState(() {
+      _stake = clean;
+      _error = null;
+      _stakeController.value = TextEditingValue(
+        text: formatted,
+        selection: TextSelection.collapsed(offset: formatted.length),
+      );
+    });
+  }
 
   @override
   void initState() {
     super.initState();
     widget.store.syncCombosFromBackend();
+  }
+
+  @override
+  void dispose() {
+    _stakeController.dispose();
+    super.dispose();
   }
 
   /// Every market in Combo must be 1h or 24h+ (5m/15m are Singles-only).
@@ -617,7 +647,7 @@ class _ComboScreenState extends State<ComboScreen> {
   ) {
     final totalOdds = widget.store.comboSlipTotalOdds;
     final estPayout = _stake * totalOdds;
-    final canSubmit = slip.length >= 2 && !_submitting;
+    final canSubmit = slip.length >= 2 && _stake > 0 && !_submitting;
 
     return Container(
       padding: const EdgeInsets.all(18),
@@ -770,41 +800,142 @@ class _ComboScreenState extends State<ComboScreen> {
             }),
             const SizedBox(height: 12),
 
-            // Stake selector
-            Row(
-              children: _stakes.map((s) {
-                final sel = (_stake - s).abs() < 1e-6;
-                return Expanded(
-                  child: Padding(
-                    padding: EdgeInsets.only(right: s == _stakes.last ? 0 : 6),
-                    child: InkWell(
-                      onTap: () => setState(() => _stake = s),
-                      borderRadius: BorderRadius.circular(10),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(vertical: 8),
-                        decoration: BoxDecoration(
-                          color: sel ? c.signalGreenTint : c.canvas,
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(
-                            color: sel ? c.signalGreen : c.border,
-                            width: sel ? 1.5 : 1,
+            // Editable custom stake input + quick-tap presets
+            Builder(
+              builder: (_) {
+                final maxSpendable = widget.store.isSignedIn
+                    ? (((widget.store.balanceSol - 0.005).clamp(0.0, 1000000.0)) * 100)
+                            .floorToDouble() /
+                        100.0
+                    : 0.5;
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Container(
+                      height: 42,
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      decoration: BoxDecoration(
+                        color: c.canvas,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Row(
+                        children: [
+                          Text(
+                            'Stake',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: c.textTertiary,
+                            ),
                           ),
-                        ),
-                        child: Center(
-                          child: Text(
-                            '$s SOL',
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: TextField(
+                              controller: _stakeController,
+                              keyboardType:
+                                  const TextInputType.numberWithOptions(decimal: true),
+                              inputFormatters: [
+                                FilteringTextInputFormatter.allow(
+                                  RegExp(r'^\d*\.?\d{0,4}'),
+                                ),
+                              ],
+                              onChanged: (raw) {
+                                final parsed = double.tryParse(raw.trim());
+                                setState(() {
+                                  _stake = (parsed != null && parsed > 0) ? parsed : 0.0;
+                                  _error = null;
+                                });
+                              },
+                              style: TailPulseTheme.mono(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w800,
+                                color: c.textPrimary,
+                              ),
+                              decoration: InputDecoration(
+                                isDense: true,
+                                border: InputBorder.none,
+                                hintText: '0.1',
+                                hintStyle: TailPulseTheme.mono(
+                                  fontSize: 14,
+                                  color: c.textTertiary,
+                                ),
+                                contentPadding: EdgeInsets.zero,
+                              ),
+                            ),
+                          ),
+                          Text(
+                            'SOL',
                             style: TailPulseTheme.mono(
                               fontSize: 11.5,
                               fontWeight: FontWeight.w700,
-                              color: c.textPrimary,
+                              color: c.textSecondary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        ..._stakes.map((s) {
+                          final sel = (_stake - s).abs() < 1e-6;
+                          return Expanded(
+                            child: Padding(
+                              padding: const EdgeInsets.only(right: 5),
+                              child: InkWell(
+                                onTap: () => _setStake(s),
+                                borderRadius: BorderRadius.circular(9),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(vertical: 7),
+                                  decoration: BoxDecoration(
+                                    color: sel ? c.signalGreenTint : c.canvas,
+                                    borderRadius: BorderRadius.circular(9),
+                                  ),
+                                  child: Center(
+                                    child: Text(
+                                      _formatStake(s),
+                                      style: TailPulseTheme.mono(
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w700,
+                                        color: sel ? c.signalGreen : c.textSecondary,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          );
+                        }),
+                        Expanded(
+                          child: InkWell(
+                            onTap: maxSpendable > 0 ? () => _setStake(maxSpendable) : null,
+                            borderRadius: BorderRadius.circular(9),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(vertical: 7),
+                              decoration: BoxDecoration(
+                                color: maxSpendable > 0 && (_stake - maxSpendable).abs() < 1e-6
+                                    ? c.signalGreenTint
+                                    : c.canvas,
+                                borderRadius: BorderRadius.circular(9),
+                              ),
+                              child: Center(
+                                child: Text(
+                                  'Max',
+                                  style: TailPulseTheme.mono(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: maxSpendable > 0 ? c.textPrimary : c.textTertiary,
+                                  ),
+                                ),
+                              ),
                             ),
                           ),
                         ),
-                      ),
+                      ],
                     ),
-                  ),
+                  ],
                 );
-              }).toList(),
+              },
             ),
             const SizedBox(height: 14),
 

@@ -1075,40 +1075,48 @@ class TailPulseStore extends ChangeNotifier {
 
   /// Fetches real persisted Holders Chat comments for a market from the Java backend.
   Future<void> loadCommentsForMarket(String marketId) async {
-    try {
-      final resp = await http
-          .get(Uri.parse('$_backendBaseUrl/markets/${Uri.encodeComponent(marketId)}/comments'))
-          .timeout(const Duration(seconds: 4));
-      if (resp.statusCode == 200) {
-        final decoded = jsonDecode(resp.body);
-        if (decoded is List) {
-          final parsed = <MarketComment>[];
-          for (final item in decoded) {
-            if (item is! Map<String, dynamic>) continue;
-            final dirStr = item['holderDirection'] as String?;
-            final ts = (item['createdAtMs'] as num?)?.toInt();
-            parsed.add(
-              MarketComment(
-                id: (item['id'] as String?) ?? 'c-${parsed.length}',
-                marketId: (item['marketId'] as String?) ?? marketId,
-                authorHandle: (item['authorHandle'] as String?) ?? 'trader',
-                text: (item['text'] as String?) ?? '',
-                createdAt: ts != null
-                    ? DateTime.fromMillisecondsSinceEpoch(ts)
-                    : DateTime.now(),
-                holderDirection: dirStr == 'UP'
-                    ? PredictionDirection.up
-                    : (dirStr == 'DOWN' ? PredictionDirection.down : null),
-                holderStakeSol: (item['holderStakeSol'] as num?)?.toDouble() ?? 0,
-                likes: (item['likes'] as num?)?.toInt() ?? 0,
-              ),
-            );
+    final encodedId = Uri.encodeComponent(marketId);
+    for (int attempt = 0; attempt < 2; attempt++) {
+      try {
+        final resp = await http
+            .get(Uri.parse('$_backendBaseUrl/markets/$encodedId/comments'))
+            .timeout(const Duration(seconds: 15));
+        if (resp.statusCode == 200) {
+          final decoded = jsonDecode(resp.body);
+          if (decoded is List) {
+            final parsed = <MarketComment>[];
+            for (final item in decoded) {
+              if (item is! Map<String, dynamic>) continue;
+              final dirStr = item['holderDirection'] as String?;
+              final ts = (item['createdAtMs'] as num?)?.toInt();
+              parsed.add(
+                MarketComment(
+                  id: (item['id'] as String?) ?? 'c-${parsed.length}',
+                  marketId: (item['marketId'] as String?) ?? marketId,
+                  authorHandle: (item['authorHandle'] as String?) ?? 'trader',
+                  text: (item['text'] as String?) ?? '',
+                  createdAt: ts != null
+                      ? DateTime.fromMillisecondsSinceEpoch(ts)
+                      : DateTime.now(),
+                  holderDirection: dirStr == 'UP'
+                      ? PredictionDirection.up
+                      : (dirStr == 'DOWN' ? PredictionDirection.down : null),
+                  holderStakeSol: (item['holderStakeSol'] as num?)?.toDouble() ?? 0,
+                  likes: (item['likes'] as num?)?.toInt() ?? 0,
+                ),
+              );
+            }
+            _commentsByMarket[marketId] = parsed;
+            notifyListeners();
+            return;
           }
-          _commentsByMarket[marketId] = parsed;
-          notifyListeners();
+        }
+      } catch (_) {
+        if (attempt == 0) {
+          await Future<void>.delayed(const Duration(milliseconds: 600));
         }
       }
-    } catch (_) {}
+    }
   }
 
   bool _syncingLeaderboard = false;
@@ -1159,35 +1167,67 @@ class TailPulseStore extends ChangeNotifier {
     }
   }
 
-  String? postMarketComment({
+  Future<String?> postMarketComment({
     required String marketId,
     required String text,
-  }) {
-    if (!_isSignedIn) return 'Sign in to post in the market chat.';
+  }) async {
+    if (!_isSignedIn || _walletAddress == null) {
+      return 'Sign in to post in the market chat.';
+    }
     final trimmed = text.trim();
     if (trimmed.isEmpty) return null;
 
     final activeBet = activeBetForMarket(marketId);
-    final list = _commentsByMarket.putIfAbsent(marketId, () => []);
-    list.insert(
-      0,
-      MarketComment(
-        id: 'c-${_commentCounter++}',
-        marketId: marketId,
-        authorHandle: _handle,
-        text: trimmed,
-        createdAt: DateTime.now(),
-        holderDirection: activeBet?.direction,
-        holderStakeSol: activeBet?.stakeSol ?? 0,
-      ),
+    final tempId = 'c-local-${_commentCounter++}';
+    final optimistic = MarketComment(
+      id: tempId,
+      marketId: marketId,
+      authorHandle: _handle,
+      text: trimmed,
+      createdAt: DateTime.now(),
+      holderDirection: activeBet?.direction,
+      holderStakeSol: activeBet?.stakeSol ?? 0,
     );
-    if (_walletAddress != null) {
-      unawaited(
-        _postBackend('/markets/$marketId/comments', {
-          'walletAddress': _walletAddress,
-          'text': trimmed,
-        }),
-      );
+    final list = _commentsByMarket.putIfAbsent(marketId, () => []);
+    list.insert(0, optimistic);
+    notifyListeners();
+
+    final encodedId = Uri.encodeComponent(marketId);
+    final saved = await _postBackend(
+      '/markets/$encodedId/comments',
+      {
+        'walletAddress': _walletAddress,
+        'text': trimmed,
+      },
+      timeout: const Duration(seconds: 20),
+    );
+    if (saved == null) {
+      list.removeWhere((c) => c.id == tempId);
+      notifyListeners();
+      return 'Could not save comment — check your connection and try again.';
+    }
+
+    final dirStr = saved['holderDirection'] as String?;
+    final ts = (saved['createdAtMs'] as num?)?.toInt();
+    final persisted = MarketComment(
+      id: (saved['id'] as String?) ?? tempId,
+      marketId: (saved['marketId'] as String?) ?? marketId,
+      authorHandle: (saved['authorHandle'] as String?) ?? _handle,
+      text: (saved['text'] as String?) ?? trimmed,
+      createdAt: ts != null
+          ? DateTime.fromMillisecondsSinceEpoch(ts)
+          : optimistic.createdAt,
+      holderDirection: dirStr == 'UP'
+          ? PredictionDirection.up
+          : (dirStr == 'DOWN' ? PredictionDirection.down : optimistic.holderDirection),
+      holderStakeSol: (saved['holderStakeSol'] as num?)?.toDouble() ?? optimistic.holderStakeSol,
+      likes: (saved['likes'] as num?)?.toInt() ?? 0,
+    );
+    final idx = list.indexWhere((c) => c.id == tempId);
+    if (idx >= 0) {
+      list[idx] = persisted;
+    } else {
+      list.insert(0, persisted);
     }
     notifyListeners();
     return null;
@@ -1199,8 +1239,17 @@ class TailPulseStore extends ChangeNotifier {
     for (final c in list) {
       if (c.id == commentId) {
         c.likedByMe = !c.likedByMe;
-        c.likes += c.likedByMe ? 1 : -1;
+        final delta = c.likedByMe ? 1 : -1;
+        c.likes = max(0, c.likes + delta);
         notifyListeners();
+        final encodedMarket = Uri.encodeComponent(marketId);
+        final encodedComment = Uri.encodeComponent(commentId);
+        unawaited(
+          _postBackend(
+            '/markets/$encodedMarket/comments/$encodedComment/like',
+            {'delta': delta},
+          ),
+        );
         return;
       }
     }
